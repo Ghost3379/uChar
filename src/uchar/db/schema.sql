@@ -49,17 +49,30 @@ CREATE TABLE IF NOT EXISTS world_lore_entries (
     FOREIGN KEY(world_id) REFERENCES worlds(id) ON DELETE CASCADE
 );
 
--- 5. Active Conversations (Sessions)
+-- 5. User Personas (Player Profiles)
+CREATE TABLE IF NOT EXISTS user_personas (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    avatar_path TEXT,
+    bio TEXT,
+    is_default BOOLEAN DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. Active Conversations (Story Save Slots)
 CREATE TABLE IF NOT EXISTS conversations (
     id TEXT PRIMARY KEY,
     mode TEXT NOT NULL DEFAULT 'character', -- 'character' | 'world'
     character_id TEXT,
     world_id TEXT,
+    user_persona_id TEXT,
     title TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(character_id) REFERENCES characters(id) ON DELETE CASCADE,
-    FOREIGN KEY(world_id) REFERENCES worlds(id) ON DELETE CASCADE
+    FOREIGN KEY(world_id) REFERENCES worlds(id) ON DELETE CASCADE,
+    FOREIGN KEY(user_persona_id) REFERENCES user_personas(id) ON DELETE SET NULL
 );
 
 -- 6. Tier 2: Verbatim Message Log (Active Working Memory)

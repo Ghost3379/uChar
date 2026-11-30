@@ -7,7 +7,10 @@ authors = [
     { name = "Ghost3379", email = "ghost.arkham.knight@gmail.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.9,<0.12.0"]
