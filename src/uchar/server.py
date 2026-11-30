@@ -174,9 +174,23 @@ def list_characters():
 
 @app.delete("/api/v1/characters/{char_id}")
 def delete_character(char_id: str):
+    avatar_path = None
     with get_db() as conn:
+        row = conn.execute("SELECT avatar_path FROM characters WHERE id = ?;", (char_id,)).fetchone()
+        if row:
+            avatar_path = row["avatar_path"]
         conn.execute("DELETE FROM characters WHERE id = ?;", (char_id,))
-    return {"status": "deleted", "id": char_id}
+
+    # Actually delete the PNG avatar file from U:\avatars
+    deleted_file = False
+    if avatar_path and avatar_path.startswith("/avatars/"):
+        filename = Path(avatar_path).name
+        target_file = (AVATARS_DIR / filename).resolve()
+        if target_file.parent == AVATARS_DIR.resolve() and target_file.exists():
+            target_file.unlink(missing_ok=True)
+            deleted_file = True
+
+    return {"status": "deleted", "id": char_id, "avatar_file_deleted": deleted_file}
 
 
 @app.get("/api/v1/worlds")
