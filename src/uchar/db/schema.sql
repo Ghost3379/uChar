@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS messages (
     sender TEXT NOT NULL, -- 'user' | 'character' | 'narrator'
     speaker_name TEXT,
     content TEXT NOT NULL,
+    swipes TEXT,          -- JSON array of generated response variants
+    swipe_index INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
 );

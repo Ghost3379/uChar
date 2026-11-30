@@ -133,6 +133,14 @@ class RenameConversationRequest(BaseModel):
     title: str
 
 
+class EditMessageRequest(BaseModel):
+    content: str
+
+
+class SwipeMessageRequest(BaseModel):
+    swipe_index: int
+
+
 class StoreImportRequest(BaseModel):
     full_path: str
     max_res_url: str
@@ -362,10 +370,18 @@ def get_conversation(conv_id: str):
             raise HTTPException(status_code=404, detail="Conversation not found")
 
         cursor.execute(
-            "SELECT id, sender, speaker_name, content, created_at FROM messages WHERE conversation_id = ? ORDER BY id ASC;",
+            "SELECT id, sender, speaker_name, content, swipes, swipe_index, created_at FROM messages WHERE conversation_id = ? ORDER BY id ASC;",
             (conv_id,),
         )
-        messages = [dict(r) for r in cursor.fetchall()]
+        messages = []
+        for r in cursor.fetchall():
+            d = dict(r)
+            try:
+                d["swipes"] = json.loads(d["swipes"]) if d.get("swipes") else [d["content"]]
+            except Exception:
+                d["swipes"] = [d["content"]]
+            d["swipe_index"] = d.get("swipe_index") or 0
+            messages.append(d)
 
     drawer_state = drawer.get_drawer_state(conv_id)
     return {
@@ -405,6 +421,60 @@ def delete_message(msg_id: int):
     return {"status": "deleted", "id": msg_id}
 
 
+@app.patch("/api/v1/messages/{msg_id}")
+def edit_message(msg_id: int, req: EditMessageRequest):
+    new_text = req.content.strip()
+    if not new_text:
+        raise HTTPException(status_code=400, detail="Message content cannot be empty.")
+
+    with get_db() as conn:
+        row = conn.execute("SELECT content, swipes, swipe_index FROM messages WHERE id = ?;", (msg_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Message not found.")
+
+        try:
+            swipes = json.loads(row["swipes"]) if row["swipes"] else [row["content"]]
+        except Exception:
+            swipes = [row["content"]]
+
+        idx = row["swipe_index"] or 0
+        if 0 <= idx < len(swipes):
+            swipes[idx] = new_text
+        else:
+            swipes = [new_text]
+            idx = 0
+
+        conn.execute(
+            "UPDATE messages SET content = ?, swipes = ?, swipe_index = ? WHERE id = ?;",
+            (new_text, json.dumps(swipes), idx, msg_id),
+        )
+    return {"status": "updated", "id": msg_id, "content": new_text, "swipes": swipes, "swipe_index": idx}
+
+
+@app.patch("/api/v1/messages/{msg_id}/swipe")
+def swipe_message(msg_id: int, req: SwipeMessageRequest):
+    with get_db() as conn:
+        row = conn.execute("SELECT content, swipes FROM messages WHERE id = ?;", (msg_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Message not found.")
+
+        try:
+            swipes = json.loads(row["swipes"]) if row["swipes"] else [row["content"]]
+        except Exception:
+            swipes = [row["content"]]
+
+        if not swipes:
+            raise HTTPException(status_code=400, detail="No swipes available.")
+
+        idx = max(0, min(req.swipe_index, len(swipes) - 1))
+        chosen_text = swipes[idx]
+        conn.execute(
+            "UPDATE messages SET content = ?, swipe_index = ? WHERE id = ?;",
+            (chosen_text, idx, msg_id),
+        )
+    return {"status": "ok", "id": msg_id, "content": chosen_text, "swipes": swipes, "swipe_index": idx}
+
+
 @app.post("/api/v1/chat/stream")
 def chat_stream(req: ChatStreamRequest):
     player_name = "User"
@@ -433,26 +503,38 @@ def chat_stream(req: ChatStreamRequest):
             elif row["mode"] == "world":
                 char_name = "Narrator"
 
+        user_msg_id = None
+        regen_target_id = None
+        existing_swipes: list[str] = []
+
         if req.regenerate:
-            # Remove the last assistant message so we cleanly re-roll it
             last_bot = cursor.execute(
-                "SELECT id FROM messages WHERE conversation_id = ? AND sender != 'user' ORDER BY id DESC LIMIT 1;",
+                "SELECT id, content, swipes FROM messages WHERE conversation_id = ? AND sender != 'user' ORDER BY id DESC LIMIT 1;",
                 (req.conversation_id,),
             ).fetchone()
             if last_bot:
-                conn.execute("DELETE FROM messages WHERE id = ?;", (last_bot["id"],))
+                regen_target_id = last_bot["id"]
+                try:
+                    existing_swipes = json.loads(last_bot["swipes"]) if last_bot["swipes"] else [last_bot["content"]]
+                except Exception:
+                    existing_swipes = [last_bot["content"]]
         else:
-            conn.execute(
+            cur_u = conn.execute(
                 "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
                 (req.conversation_id, player_name, req.message),
             )
+            user_msg_id = cur_u.lastrowid
             conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-    # Assemble context (message is already saved in Tier 2, so don't duplicate it)
+    # Assemble context; if regenerating, omit the last assistant turn so we re-roll cleanly
     ctx = assembler.assemble(req.conversation_id, new_user_message=None)
+    if req.regenerate and regen_target_id is not None and ctx.messages and ctx.messages[-1]["role"] == "assistant":
+        trimmed_messages = ctx.messages[:-1]
+        prompt_text = assembler._render_llama3_prompt(ctx.system_prompt, trimmed_messages)
+    else:
+        prompt_text = ctx.prompt_text
 
     # Substitute Character Card V2 placeholders ({{user}}, {{char}})
-    prompt_text = ctx.prompt_text
     prompt_text = re.sub(r"\{\{\s*user\s*\}\}", player_name, prompt_text, flags=re.IGNORECASE)
     prompt_text = re.sub(r"\{\{\s*char\s*\}\}", char_name, prompt_text, flags=re.IGNORECASE)
 
@@ -479,6 +561,9 @@ def chat_stream(req: ChatStreamRequest):
         full_response = []
         finish_reason = None
         try:
+            if user_msg_id is not None:
+                yield f"data: {json.dumps({'user_message_id': user_msg_id})}\n\n"
+
             for chunk in engine.stream_generate(
                 prompt_text,
                 temperature=req.temperature,
@@ -499,14 +584,25 @@ def chat_stream(req: ChatStreamRequest):
                     yield f"data: {json.dumps({'replace': bot_text})}\n\n"
 
             with get_db() as conn:
-                cur = conn.execute(
-                    "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'character', ?, ?);",
-                    (req.conversation_id, char_name, bot_text),
-                )
-                msg_id = cur.lastrowid
+                if req.regenerate and regen_target_id is not None:
+                    updated_swipes = existing_swipes + [bot_text]
+                    new_idx = len(updated_swipes) - 1
+                    conn.execute(
+                        "UPDATE messages SET content = ?, swipes = ?, swipe_index = ? WHERE id = ?;",
+                        (bot_text, json.dumps(updated_swipes), new_idx, regen_target_id),
+                    )
+                    msg_id = regen_target_id
+                else:
+                    updated_swipes = [bot_text]
+                    new_idx = 0
+                    cur = conn.execute(
+                        "INSERT INTO messages (conversation_id, sender, speaker_name, content, swipes, swipe_index) VALUES (?, 'character', ?, ?, ?, ?);",
+                        (req.conversation_id, char_name, bot_text, json.dumps(updated_swipes), new_idx),
+                    )
+                    msg_id = cur.lastrowid
                 conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-            yield f"data: {json.dumps({'done': True, 'speaker': char_name, 'message_id': msg_id})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'speaker': char_name, 'message_id': msg_id, 'swipes': updated_swipes, 'swipe_index': new_idx})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

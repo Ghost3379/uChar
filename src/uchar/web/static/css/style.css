@@ -1515,8 +1515,9 @@ body.theme-light .card-badge {
 
 .chat-msg-actions {
   display: flex;
-  gap: 8px;
-  opacity: 0;
+  align-items: center;
+  gap: 10px;
+  opacity: 0.55;
   transition: opacity 0.16s ease;
 }
 
@@ -1527,7 +1528,7 @@ body.theme-light .card-badge {
 .chat-msg-action-btn {
   background: transparent;
   border: none;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-family: var(--font-family);
   font-size: 11px;
   font-weight: 500;
@@ -1538,6 +1539,75 @@ body.theme-light .card-badge {
 
 .chat-msg-action-btn:hover {
   color: var(--accent-highlight);
+}
+
+/* Inline Message Editor */
+.chat-edit-area {
+  width: 100%;
+  min-width: 320px;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-highlight);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 10px 12px;
+  border-radius: 8px;
+  resize: vertical;
+  outline: none;
+}
+
+.chat-edit-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  justify-content: flex-end;
+}
+
+/* Response Variant Swipes (‹ 1 / 3 ›) */
+.chat-swipe-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-card);
+  user-select: none;
+}
+
+.swipe-arrow-btn {
+  background: var(--btn-secondary-bg);
+  border: 1px solid var(--border-card);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
+  width: 28px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.swipe-arrow-btn:hover:not(:disabled) {
+  border-color: var(--accent-highlight);
+  color: var(--accent-highlight);
+}
+
+.swipe-arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.swipe-counter {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 36px;
+  text-align: center;
 }
 
 .chat-msg.user .chat-msg-speaker {

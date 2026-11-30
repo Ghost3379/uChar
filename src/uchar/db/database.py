@@ -46,12 +46,17 @@ def init_db(db_path: Path | str | None = None) -> Path:
 
     with get_db(target_path) as conn:
         conn.executescript(schema_sql)
-        # Safe migration for existing DBs created before user_persona_id was added
+        # Safe migrations for existing DBs
         conv_cols = [r[1] for r in conn.execute("PRAGMA table_info(conversations);").fetchall()]
         if "user_persona_id" not in conv_cols:
             conn.execute(
                 "ALTER TABLE conversations ADD COLUMN user_persona_id TEXT REFERENCES user_personas(id) ON DELETE SET NULL;"
             )
+        msg_cols = [r[1] for r in conn.execute("PRAGMA table_info(messages);").fetchall()]
+        if "swipes" not in msg_cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN swipes TEXT;")
+        if "swipe_index" not in msg_cols:
+            conn.execute("ALTER TABLE messages ADD COLUMN swipe_index INTEGER DEFAULT 0;")
 
     return target_path
 

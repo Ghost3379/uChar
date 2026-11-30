@@ -1353,17 +1353,22 @@ document.addEventListener("DOMContentLoaded", () => {
       chatMessagesList.innerHTML = `<div class="chat-empty-state">Session ready. Send a message below to begin.</div>`;
       return;
     }
-    messages.forEach((m) => appendChatBubble(m.sender, m.speaker_name, m.content, m.id));
+    messages.forEach((m) =>
+      appendChatBubble(m.sender, m.speaker_name, m.content, m.id, m.swipes || [m.content], m.swipe_index || 0)
+    );
     scrollChatBottom();
   }
 
-  function appendChatBubble(sender, speaker, text, messageId = null) {
+  function appendChatBubble(sender, speaker, text, messageId = null, swipes = null, swipeIndex = 0) {
     const empty = chatMessagesList.querySelector(".chat-empty-state");
     if (empty) empty.remove();
 
     const el = document.createElement("div");
     el.className = `chat-msg ${sender === "user" ? "user" : "character"}`;
     if (messageId) el.dataset.msgId = String(messageId);
+    el._rawText = text;
+    el._swipes = Array.isArray(swipes) && swipes.length > 0 ? swipes : [text];
+    el._swipeIndex = swipeIndex || 0;
 
     const header = document.createElement("div");
     header.className = "chat-msg-header";
@@ -1375,14 +1380,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const actions = document.createElement("div");
     actions.className = "chat-msg-actions";
 
+    // Edit button (available on BOTH user and AI messages)
+    const editBtn = document.createElement("button");
+    editBtn.className = "chat-msg-action-btn";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => startInlineMessageEdit(el, body));
+    actions.appendChild(editBtn);
+
+    // Regenerate button (on AI messages)
     if (sender !== "user") {
       const regenBtn = document.createElement("button");
       regenBtn.className = "chat-msg-action-btn";
       regenBtn.textContent = "Regenerate";
-      regenBtn.addEventListener("click", () => regenerateLastResponse(el));
+      regenBtn.addEventListener("click", () => regenerateLastResponse(el, body));
       actions.appendChild(regenBtn);
     }
 
+    // Delete button (on BOTH user and AI messages)
     const delBtn = document.createElement("button");
     delBtn.className = "chat-msg-action-btn";
     delBtn.textContent = "Delete";
@@ -1404,21 +1418,140 @@ document.addEventListener("DOMContentLoaded", () => {
 
     el.appendChild(header);
     el.appendChild(body);
+
+    if (sender !== "user") {
+      renderSwipeBar(el, body);
+    }
+
     chatMessagesList.appendChild(el);
     return { el, body };
+  }
+
+  function renderSwipeBar(el, body) {
+    const existing = el.querySelector(".chat-swipe-bar");
+    if (existing) existing.remove();
+
+    const swipes = el._swipes || [];
+    if (swipes.length <= 1) return;
+
+    const bar = document.createElement("div");
+    bar.className = "chat-swipe-bar";
+
+    const prevBtn = document.createElement("button");
+    prevBtn.className = "swipe-arrow-btn";
+    prevBtn.textContent = "‹";
+    prevBtn.disabled = el._swipeIndex <= 0;
+
+    const counter = document.createElement("span");
+    counter.className = "swipe-counter";
+    counter.textContent = `${el._swipeIndex + 1} / ${swipes.length}`;
+
+    const nextBtn = document.createElement("button");
+    nextBtn.className = "swipe-arrow-btn";
+    nextBtn.textContent = "›";
+    nextBtn.disabled = el._swipeIndex >= swipes.length - 1;
+
+    const doSwipe = async (targetIdx) => {
+      const id = el.dataset.msgId;
+      if (!id || targetIdx < 0 || targetIdx >= swipes.length) return;
+      const res = await fetch(`/api/v1/messages/${encodeURIComponent(id)}/swipe`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ swipe_index: targetIdx }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        el._swipes = data.swipes;
+        el._swipeIndex = data.swipe_index;
+        el._rawText = data.content;
+        body.innerHTML = formatRoleplayText(data.content);
+        renderSwipeBar(el, body);
+      }
+    };
+
+    prevBtn.addEventListener("click", () => doSwipe(el._swipeIndex - 1));
+    nextBtn.addEventListener("click", () => doSwipe(el._swipeIndex + 1));
+
+    bar.appendChild(prevBtn);
+    bar.appendChild(counter);
+    bar.appendChild(nextBtn);
+    el.appendChild(bar);
+  }
+
+  function startInlineMessageEdit(el, body) {
+    if (el.querySelector(".chat-edit-area")) return;
+
+    const currentText = el._rawText || body.textContent || "";
+    const area = document.createElement("textarea");
+    area.className = "chat-edit-area";
+    area.rows = Math.min(Math.max(currentText.split("\n").length + 1, 3), 12);
+    area.value = currentText;
+
+    const bar = document.createElement("div");
+    bar.className = "chat-edit-bar";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.className = "sys-action-btn";
+    cancelBtn.textContent = "Cancel";
+
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "btn-console-primary btn-compact";
+    saveBtn.textContent = "Save";
+
+    bar.appendChild(cancelBtn);
+    bar.appendChild(saveBtn);
+
+    body.innerHTML = "";
+    body.appendChild(area);
+    body.appendChild(bar);
+    area.focus();
+
+    const finishCancel = () => {
+      body.innerHTML = formatRoleplayText(el._rawText || currentText);
+    };
+
+    const finishSave = async () => {
+      const updated = area.value.trim();
+      if (!updated) return;
+      const id = el.dataset.msgId;
+      if (id) {
+        const res = await fetch(`/api/v1/messages/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: updated }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          el._swipes = data.swipes;
+          el._swipeIndex = data.swipe_index;
+        }
+      }
+      el._rawText = updated;
+      body.innerHTML = formatRoleplayText(updated);
+    };
+
+    cancelBtn.addEventListener("click", finishCancel);
+    saveBtn.addEventListener("click", finishSave);
+    area.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        finishCancel();
+      } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        finishSave();
+      }
+    });
   }
 
   function scrollChatBottom() {
     chatMessagesScroll.scrollTop = chatMessagesScroll.scrollHeight;
   }
 
-  async function regenerateLastResponse(targetEl) {
+  async function regenerateLastResponse(targetEl, targetBody) {
     if (chatState.isStreaming || !chatState.conversationId) return;
-    // Only regenerate cleanly if this is the latest assistant message
     if (targetEl && targetEl === chatMessagesList.lastElementChild) {
-      targetEl.remove();
+      await streamAssistantReply("", true, targetEl, targetBody, null);
     }
-    await streamAssistantReply("", true);
   }
 
   async function sendChatMessage() {
@@ -1428,17 +1561,27 @@ document.addEventListener("DOMContentLoaded", () => {
 
     chatTextarea.value = "";
     chatTextarea.style.height = "auto";
-    appendChatBubble("user", chatState.playerName, text);
+    const { el: userEl } = appendChatBubble("user", chatState.playerName, text);
     scrollChatBottom();
 
-    await streamAssistantReply(text, false);
+    await streamAssistantReply(text, false, null, null, userEl);
   }
 
-  async function streamAssistantReply(userText, isRegenerate) {
+  async function streamAssistantReply(userText, isRegenerate, existingEl = null, existingBody = null, userEl = null) {
     chatState.isStreaming = true;
     btnChatSend.disabled = true;
 
-    const { el, body } = appendChatBubble("character", chatState.characterName, "");
+    let el, body;
+    if (isRegenerate && existingEl && existingBody) {
+      el = existingEl;
+      body = existingBody;
+      body.innerHTML = "";
+    } else {
+      const created = appendChatBubble("character", chatState.characterName, "");
+      el = created.el;
+      body = created.body;
+    }
+
     const cursor = document.createElement("span");
     cursor.className = "chat-cursor";
     body.appendChild(cursor);
@@ -1482,7 +1625,9 @@ document.addEventListener("DOMContentLoaded", () => {
           if (!payloadStr) continue;
 
           const data = JSON.parse(payloadStr);
-          if (data.error) {
+          if (data.user_message_id && userEl) {
+            userEl.dataset.msgId = String(data.user_message_id);
+          } else if (data.error) {
             rawText += `\n[Error: ${data.error}]`;
             body.innerHTML = formatRoleplayText(rawText);
           } else if (data.replace) {
@@ -1494,8 +1639,14 @@ document.addEventListener("DOMContentLoaded", () => {
             body.innerHTML = formatRoleplayText(rawText);
             body.appendChild(cursor);
             scrollChatBottom();
-          } else if (data.done && data.message_id) {
-            el.dataset.msgId = String(data.message_id);
+          } else if (data.done) {
+            if (data.message_id) el.dataset.msgId = String(data.message_id);
+            el._rawText = rawText;
+            if (Array.isArray(data.swipes)) {
+              el._swipes = data.swipes;
+              el._swipeIndex = data.swipe_index || 0;
+              renderSwipeBar(el, body);
+            }
           }
         }
       }
