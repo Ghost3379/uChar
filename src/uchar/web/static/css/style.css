@@ -96,6 +96,42 @@ body {
   display: none !important;
 }
 
+/* Global Sleek Console Scrollbars (Dark Slate & Pure Platinum) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+body.theme-light * {
+  scrollbar-color: rgba(15, 23, 42, 0.2) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+body.theme-light ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-highlight);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 /* ==========================================================================
    PS3-Style Interactive Ambient Wave Canvas
    ========================================================================== */
@@ -1163,8 +1199,10 @@ body.theme-light .card-badge {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 320px;
+  max-height: 340px;
   overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
 }
 
 .modal-select-row {
@@ -1177,13 +1215,18 @@ body.theme-light .card-badge {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+  min-width: 0;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.modal-select-row > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .modal-select-row:hover {
   border-color: var(--accent-highlight);
   background: var(--accent-soft);
-  transform: translateX(3px);
 }
 
 .modal-select-title {
@@ -1199,7 +1242,6 @@ body.theme-light .card-badge {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 320px;
 }
 
 /* ==========================================================================
