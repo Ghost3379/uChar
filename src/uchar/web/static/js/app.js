@@ -1,13 +1,15 @@
 /**
- * uChar • PlayStation Console Interface & Live Discover Store
+ * uChar • PlayStation Console Interface, Settings, Discover Store & PS3 Wave Engine
  */
 
 document.addEventListener("DOMContentLoaded", () => {
   const DEFAULT_PASSKEY = "uchar";
+  const DEFAULT_ACCENT = "#38bdf8";
 
   // Screens
   const lockScreen = document.getElementById("lock-screen");
   const dashboardScreen = document.getElementById("dashboard-screen");
+  const settingsScreen = document.getElementById("settings-screen");
   const storeScreen = document.getElementById("store-screen");
 
   // Lock screen elements
@@ -15,7 +17,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnUnlock = document.getElementById("btn-unlock");
   const loginError = document.getElementById("login-error");
   const btnLockSystem = document.getElementById("btn-lock-system");
-  const btnThemeToggle = document.getElementById("btn-theme-toggle");
   const sysClock = document.getElementById("sys-clock");
 
   // Dashboard carousel & detail hub
@@ -25,6 +26,28 @@ document.addEventListener("DOMContentLoaded", () => {
   const detailDesc = document.getElementById("detail-desc");
   const btnPrimaryAction = document.getElementById("btn-primary-action");
   const btnSecondaryAction = document.getElementById("btn-secondary-action");
+
+  // Settings elements
+  const btnSettingsBack = document.getElementById("btn-settings-back");
+  const settingsNavItems = document.querySelectorAll(".settings-nav-item");
+  const settingsPanels = document.querySelectorAll(".settings-panel");
+  const themeButtons = document.querySelectorAll("#theme-segmented .seg-btn");
+  const accentSwatches = document.querySelectorAll(".accent-swatch");
+  const inputCustomAccent = document.getElementById("input-custom-accent");
+  const btnToggleWave = document.getElementById("btn-toggle-wave");
+  const btnSettingNsfw = document.getElementById("btn-setting-nsfw");
+  const rangeMaxTokens = document.getElementById("range-max-tokens");
+  const valMaxTokens = document.getElementById("val-max-tokens");
+  const rangeTemperature = document.getElementById("range-temperature");
+  const valTemperature = document.getElementById("val-temperature");
+  const formNewPersona = document.getElementById("form-new-persona");
+  const inputPersonaName = document.getElementById("input-persona-name");
+  const inputPersonaBio = document.getElementById("input-persona-bio");
+  const settingsPersonasList = document.getElementById("settings-personas-list");
+  const formChangePasskey = document.getElementById("form-change-passkey");
+  const inputCurrentPass = document.getElementById("input-current-pass");
+  const inputNewPass = document.getElementById("input-new-pass");
+  const passkeyStatusMsg = document.getElementById("passkey-status-msg");
 
   // Store elements
   const btnStoreBack = document.getElementById("btn-store-back");
@@ -53,22 +76,35 @@ document.addEventListener("DOMContentLoaded", () => {
   const modalImportStatus = document.getElementById("modal-import-status");
 
   // App state
-  let libraryItems = []; // Full ordered list of tiles on the home ribbon
+  let libraryItems = [];
   let cardElements = [];
   let selectedIndex = 0;
+
+  // Wave Engine state
+  const waveState = {
+    enabled: true,
+    rgb: { r: 56, g: 189, b: 248 },
+    mouseX: 0.5,
+    mouseY: 0.5,
+    targetMouseX: 0.5,
+    targetMouseY: 0.5,
+    impulse: 0,
+  };
 
   let storeState = {
     query: "",
     sort: "download_count",
-    nsfw: false,
+    nsfw: localStorage.getItem("uchar_nsfw") === "true",
     page: 1,
     activeCard: null,
     loadedOnce: false,
   };
 
-  // Init
+  // Initialize subsystems
   initClock();
-  initTheme();
+  initAppearance();
+  initPs3Wave();
+  initSettingsControls();
   initLockScreen();
   initKeyboardControls();
   initStoreControls();
@@ -90,34 +126,183 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================================
-  // 2. Theme (Dark Slate vs Off-White)
+  // 2. Appearance (Theme, Accent Color, Ambient Wave)
   // =========================================================================
-  function initTheme() {
-    const savedTheme = localStorage.getItem("uchar_theme") || "dark";
-    applyTheme(savedTheme);
+  function hexToRgb(hex) {
+    const clean = hex.replace("#", "").trim();
+    const full = clean.length === 3
+      ? clean.split("").map((c) => c + c).join("")
+      : clean;
+    const num = parseInt(full, 16);
+    if (Number.isNaN(num)) return { r: 56, g: 189, b: 248 };
+    return {
+      r: (num >> 16) & 255,
+      g: (num >> 8) & 255,
+      b: num & 255,
+    };
+  }
 
-    btnThemeToggle.addEventListener("click", () => {
-      const current = document.body.classList.contains("theme-light") ? "light" : "dark";
-      const next = current === "dark" ? "light" : "dark";
-      applyTheme(next);
-      localStorage.setItem("uchar_theme", next);
-    });
+  function initAppearance() {
+    const savedTheme = localStorage.getItem("uchar_theme") || "dark";
+    const savedAccent = localStorage.getItem("uchar_accent") || DEFAULT_ACCENT;
+    const savedWave = localStorage.getItem("uchar_wave") !== "false";
+
+    applyTheme(savedTheme);
+    applyAccentColor(savedAccent);
+    applyWaveEnabled(savedWave);
   }
 
   function applyTheme(theme) {
     if (theme === "light") {
       document.body.classList.remove("theme-dark");
       document.body.classList.add("theme-light");
-      btnThemeToggle.textContent = "Dark Slate";
     } else {
       document.body.classList.remove("theme-light");
       document.body.classList.add("theme-dark");
-      btnThemeToggle.textContent = "Off-White";
     }
+
+    themeButtons.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.theme === theme);
+    });
+    localStorage.setItem("uchar_theme", theme);
+  }
+
+  function applyAccentColor(hex) {
+    const { r, g, b } = hexToRgb(hex);
+    const root = document.documentElement;
+    root.style.setProperty("--accent-highlight", hex);
+    root.style.setProperty("--accent-glow", `rgba(${r}, ${g}, ${b}, 0.34)`);
+    root.style.setProperty("--accent-soft", `rgba(${r}, ${g}, ${b}, 0.12)`);
+
+    waveState.rgb = { r, g, b };
+    inputCustomAccent.value = hex;
+
+    accentSwatches.forEach((s) => {
+      s.classList.toggle("active", s.dataset.color.toLowerCase() === hex.toLowerCase());
+    });
+
+    localStorage.setItem("uchar_accent", hex);
+  }
+
+  function applyWaveEnabled(enabled) {
+    waveState.enabled = enabled;
+    const canvas = document.getElementById("ps3-wave-canvas");
+    canvas.classList.toggle("wave-off", !enabled);
+    btnToggleWave.classList.toggle("on", enabled);
+    btnToggleWave.setAttribute("aria-pressed", String(enabled));
+    localStorage.setItem("uchar_wave", String(enabled));
   }
 
   // =========================================================================
-  // 3. Lock / Login Screen
+  // 3. PS3 XMB Interactive Ribbon Wave Engine
+  // =========================================================================
+  function initPs3Wave() {
+    const canvas = document.getElementById("ps3-wave-canvas");
+    const ctx = canvas.getContext("2d");
+
+    // Randomized organic wave parameters on each load
+    const ribbons = Array.from({ length: 4 }, (_, i) => ({
+      baseY: 0.48 + (i - 1.5) * 0.08 + (Math.random() - 0.5) * 0.04,
+      amp1: 36 + Math.random() * 44,
+      amp2: 18 + Math.random() * 26,
+      freq1: 0.0014 + Math.random() * 0.0012,
+      freq2: 0.0028 + Math.random() * 0.0018,
+      speed1: (0.0004 + Math.random() * 0.0005) * (i % 2 === 0 ? 1 : -1),
+      speed2: (0.0007 + Math.random() * 0.0006) * (i % 2 === 0 ? -1 : 1),
+      phase: Math.random() * Math.PI * 2,
+      thickness: 90 + Math.random() * 80,
+      opacity: 0.08 + i * 0.025,
+    }));
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    window.addEventListener("pointermove", (e) => {
+      waveState.targetMouseX = e.clientX / Math.max(window.innerWidth, 1);
+      waveState.targetMouseY = e.clientY / Math.max(window.innerHeight, 1);
+    });
+
+    let time = 0;
+
+    function renderFrame() {
+      requestAnimationFrame(renderFrame);
+      if (!waveState.enabled) return;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      // Smoothly interpolate pointer & ribbon navigation impulse
+      waveState.mouseX += (waveState.targetMouseX - waveState.mouseX) * 0.04;
+      waveState.mouseY += (waveState.targetMouseY - waveState.mouseY) * 0.04;
+      waveState.impulse *= 0.94;
+      time += 1 + Math.abs(waveState.impulse) * 2.5;
+
+      const { r, g, b } = waveState.rgb;
+      const isLight = document.body.classList.contains("theme-light");
+      const alphaScale = isLight ? 1.15 : 1.0;
+
+      ribbons.forEach((rb, idx) => {
+        const yCenter = h * rb.baseY + (waveState.mouseY - 0.5) * (40 + idx * 14);
+        const step = 18;
+
+        ctx.beginPath();
+        const topPoints = [];
+        for (let x = -step; x <= w + step; x += step) {
+          const normX = x / w;
+          const mouseInfluence = Math.exp(-Math.pow((normX - waveState.mouseX) * 2.6, 2)) * 28 * (waveState.mouseY - 0.5);
+          const y =
+            yCenter +
+            Math.sin(x * rb.freq1 + time * rb.speed1 + rb.phase + waveState.impulse) * rb.amp1 +
+            Math.cos(x * rb.freq2 + time * rb.speed2 - rb.phase) * rb.amp2 +
+            mouseInfluence;
+          topPoints.push({ x, y });
+          if (x === -step) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+
+        // Complete silky ribbon body
+        for (let i = topPoints.length - 1; i >= 0; i--) {
+          const pt = topPoints[i];
+          const ribbonWidth =
+            rb.thickness +
+            Math.sin(pt.x * 0.002 + time * 0.001 + rb.phase) * 28;
+          ctx.lineTo(pt.x, pt.y + ribbonWidth);
+        }
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(0, yCenter - rb.amp1, 0, yCenter + rb.thickness + rb.amp1);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 1.15 * alphaScale).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 0.45 * alphaScale).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Crisp luminous crest edge along the top of the ribbon
+        ctx.beginPath();
+        topPoints.forEach((pt, i) => {
+          if (i === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 2.1 * alphaScale).toFixed(3)})`;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      });
+    }
+
+    requestAnimationFrame(renderFrame);
+  }
+
+  // =========================================================================
+  // 4. Lock / Login Screen
   // =========================================================================
   function initLockScreen() {
     const isUnlocked = sessionStorage.getItem("uchar_unlocked") === "true";
@@ -154,7 +339,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showScreen(target) {
-    [lockScreen, dashboardScreen, storeScreen].forEach((s) => s.classList.remove("active"));
+    [lockScreen, dashboardScreen, settingsScreen, storeScreen].forEach((s) => s.classList.remove("active"));
     target.classList.add("active");
   }
 
@@ -171,8 +356,14 @@ document.addEventListener("DOMContentLoaded", () => {
     passkeyInput.focus();
   }
 
+  function showSettings() {
+    showScreen(settingsScreen);
+    loadSettingsPersonas();
+  }
+
   function showStore() {
     showScreen(storeScreen);
+    syncStoreNsfwButton();
     if (!storeState.loadedOnce) {
       storeState.loadedOnce = true;
       fetchStoreCards();
@@ -180,7 +371,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================================
-  // 4. Main Horizontal Ribbon (Settings -> Discover -> User Library)
+  // 5. Main Horizontal Ribbon
   // =========================================================================
   async function loadLibraryRibbon() {
     let chars = [];
@@ -204,7 +395,7 @@ document.addEventListener("DOMContentLoaded", () => {
         badge: "System",
         typeLabel: "SYSTEM",
         title: "Settings",
-        desc: "Appearance, NSFW controls, personas, passkey, token limits, and devices.",
+        desc: "Appearance, accent color, NSFW controls, personas, passkey, token limits, and devices.",
         actionLabel: "Open Settings",
       },
       {
@@ -310,6 +501,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function selectCardByIndex(index) {
     if (!cardElements[index]) return;
+    if (index !== selectedIndex) {
+      waveState.impulse = index > selectedIndex ? 0.65 : -0.65;
+    }
     selectedIndex = index;
 
     cardElements.forEach((el, i) => {
@@ -338,13 +532,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const item = libraryItems[selectedIndex];
     if (!item) return;
 
-    if (item.kind === "discover") {
+    if (item.kind === "settings") {
+      showSettings();
+    } else if (item.kind === "discover") {
       showStore();
-    } else if (item.kind === "settings") {
-      // Settings screen coming in next step
-      detailDesc.textContent = "Settings module is queued next (NSFW controls, personas, passkey, token limits, and mobile devices).";
     } else {
-      detailDesc.textContent = `Ready to launch ${item.title}. Persona selector & save slots coming next.`;
+      detailDesc.textContent = `Ready to launch ${item.title}. Persona select & chat session view coming next.`;
     }
   }
 
@@ -363,12 +556,171 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // =========================================================================
-  // 5. Keyboard Navigation
+  // 6. Settings Screen Logic
+  // =========================================================================
+  function initSettingsControls() {
+    btnSettingsBack.addEventListener("click", showDashboard);
+
+    // Left category tabs
+    settingsNavItems.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        settingsNavItems.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+
+        const targetId = btn.dataset.panel;
+        settingsPanels.forEach((p) => p.classList.toggle("active", p.id === targetId));
+      });
+    });
+
+    // Theme segmented switcher
+    themeButtons.forEach((btn) => {
+      btn.addEventListener("click", () => applyTheme(btn.dataset.theme));
+    });
+
+    // Accent swatches + custom picker
+    accentSwatches.forEach((swatch) => {
+      swatch.addEventListener("click", () => applyAccentColor(swatch.dataset.color));
+    });
+    inputCustomAccent.addEventListener("input", (e) => applyAccentColor(e.target.value));
+
+    // Wave toggle
+    btnToggleWave.addEventListener("click", () => {
+      applyWaveEnabled(!waveState.enabled);
+    });
+
+    // Global NSFW toggle
+    const initialNsfw = localStorage.getItem("uchar_nsfw") === "true";
+    setNsfwToggleUi(initialNsfw);
+    btnSettingNsfw.addEventListener("click", () => {
+      const next = !(localStorage.getItem("uchar_nsfw") === "true");
+      localStorage.setItem("uchar_nsfw", String(next));
+      storeState.nsfw = next;
+      setNsfwToggleUi(next);
+      syncStoreNsfwButton();
+    });
+
+    // Inference sliders
+    const savedTokens = localStorage.getItem("uchar_max_tokens") || "512";
+    const savedTemp = localStorage.getItem("uchar_temperature") || "0.85";
+    rangeMaxTokens.value = savedTokens;
+    valMaxTokens.textContent = savedTokens;
+    rangeTemperature.value = savedTemp;
+    valTemperature.textContent = savedTemp;
+
+    rangeMaxTokens.addEventListener("input", () => {
+      valMaxTokens.textContent = rangeMaxTokens.value;
+      localStorage.setItem("uchar_max_tokens", rangeMaxTokens.value);
+    });
+    rangeTemperature.addEventListener("input", () => {
+      valTemperature.textContent = rangeTemperature.value;
+      localStorage.setItem("uchar_temperature", rangeTemperature.value);
+    });
+
+    // Personas form
+    formNewPersona.addEventListener("submit", async () => {
+      const name = inputPersonaName.value.trim();
+      const bio = inputPersonaBio.value.trim();
+      if (!name) return;
+
+      const res = await fetch("/api/v1/user-personas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, bio, is_default: false }),
+      });
+      if (res.ok) {
+        inputPersonaName.value = "";
+        inputPersonaBio.value = "";
+        loadSettingsPersonas();
+      }
+    });
+
+    // Passkey change form
+    formChangePasskey.addEventListener("submit", () => {
+      const current = inputCurrentPass.value.trim();
+      const next = inputNewPass.value.trim();
+      const configuredKey = localStorage.getItem("uchar_passkey") || DEFAULT_PASSKEY;
+
+      if (current !== configuredKey) {
+        passkeyStatusMsg.textContent = "Current passkey is incorrect.";
+        return;
+      }
+      if (next.length < 2) {
+        passkeyStatusMsg.textContent = "New passkey must be at least 2 characters.";
+        return;
+      }
+
+      localStorage.setItem("uchar_passkey", next);
+      inputCurrentPass.value = "";
+      inputNewPass.value = "";
+      passkeyStatusMsg.textContent = "Passkey updated.";
+    });
+  }
+
+  function setNsfwToggleUi(enabled) {
+    btnSettingNsfw.classList.toggle("on", enabled);
+    btnSettingNsfw.setAttribute("aria-pressed", String(enabled));
+  }
+
+  async function loadSettingsPersonas() {
+    settingsPersonasList.innerHTML = "";
+    try {
+      const res = await fetch("/api/v1/user-personas");
+      if (!res.ok) return;
+      const personas = await res.json();
+
+      if (personas.length === 0) {
+        settingsPersonasList.innerHTML = `<div class="setting-sub">No personas created yet.</div>`;
+        return;
+      }
+
+      personas.forEach((p) => {
+        const row = document.createElement("div");
+        row.className = `persona-row ${p.is_default ? "is-default" : ""}`;
+        row.innerHTML = `
+          <div>
+            <div class="persona-row-name">${escapeHtml(p.name)}${p.is_default ? " — Default" : ""}</div>
+            <div class="persona-row-bio">${escapeHtml(p.bio || "")}</div>
+          </div>
+          <div class="persona-row-actions">
+            ${!p.is_default ? `<button class="sys-action-btn btn-set-def">Set Default</button>` : ""}
+            <button class="sys-action-btn btn-del-persona">Delete</button>
+          </div>
+        `;
+
+        const defBtn = row.querySelector(".btn-set-def");
+        if (defBtn) {
+          defBtn.addEventListener("click", async () => {
+            await fetch(`/api/v1/user-personas/${encodeURIComponent(p.id)}/default`, { method: "POST" });
+            loadSettingsPersonas();
+          });
+        }
+
+        row.querySelector(".btn-del-persona").addEventListener("click", async () => {
+          await fetch(`/api/v1/user-personas/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+          loadSettingsPersonas();
+        });
+
+        settingsPersonasList.appendChild(row);
+      });
+    } catch (err) {
+      console.error("Failed to load personas:", err);
+    }
+  }
+
+  // =========================================================================
+  // 7. Keyboard Navigation
   // =========================================================================
   function initKeyboardControls() {
     document.addEventListener("keydown", (e) => {
       if (storeModal.classList.contains("open")) {
         if (e.key === "Escape") closeStoreModal();
+        return;
+      }
+
+      if (settingsScreen.classList.contains("active")) {
+        if (e.key === "Escape" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+          showDashboard();
+        }
         return;
       }
 
@@ -395,10 +747,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================================
-  // 6. Discover Store (Live Chub.ai + Local PNG Import)
+  // 8. Discover Store (Live Chub.ai + Local PNG Import)
   // =========================================================================
+  function syncStoreNsfwButton() {
+    btnStoreNsfw.dataset.nsfw = String(storeState.nsfw);
+    btnStoreNsfw.textContent = storeState.nsfw ? "NSFW On" : "SFW Only";
+    btnStoreNsfw.classList.toggle("active-toggle", storeState.nsfw);
+  }
+
   function initStoreControls() {
     btnStoreBack.addEventListener("click", showDashboard);
+    syncStoreNsfwButton();
 
     storeSearchForm.addEventListener("submit", () => {
       storeState.query = storeSearchInput.value.trim();
@@ -414,9 +773,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     btnStoreNsfw.addEventListener("click", () => {
       storeState.nsfw = !storeState.nsfw;
-      btnStoreNsfw.dataset.nsfw = String(storeState.nsfw);
-      btnStoreNsfw.textContent = storeState.nsfw ? "NSFW On" : "SFW Only";
-      btnStoreNsfw.classList.toggle("active-toggle", storeState.nsfw);
+      localStorage.setItem("uchar_nsfw", String(storeState.nsfw));
+      setNsfwToggleUi(storeState.nsfw);
+      syncStoreNsfwButton();
       storeState.page = 1;
       fetchStoreCards();
     });
@@ -433,7 +792,6 @@ document.addEventListener("DOMContentLoaded", () => {
       fetchStoreCards();
     });
 
-    // Local PNG Upload
     btnUploadPng.addEventListener("click", () => pngUploadInput.click());
     pngUploadInput.addEventListener("change", async () => {
       const file = pngUploadInput.files[0];
@@ -459,7 +817,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    // Modal controls
     btnModalClose.addEventListener("click", closeStoreModal);
     storeModal.addEventListener("click", (e) => {
       if (e.target === storeModal) closeStoreModal();

@@ -11,6 +11,9 @@
 </head>
 <body class="theme-dark">
 
+  <!-- PS3-STYLE INTERACTIVE AMBIENT WAVE CANVAS -->
+  <canvas id="ps3-wave-canvas" class="ps3-wave-canvas"></canvas>
+
   <!-- ========================================================= -->
   <!-- 1. LOGIN / LOCK SCREEN                                    -->
   <!-- ========================================================= -->
@@ -45,7 +48,6 @@
         <span class="sys-logo">uChar</span>
       </div>
       <div class="sys-right">
-        <button id="btn-theme-toggle" class="sys-action-btn" title="Toggle Theme">Off-White</button>
         <div class="sys-indicator">
           <span class="indicator-dot"></span>
           <span id="sys-vram-text">RTX 4070</span>
@@ -82,7 +84,169 @@
   </div>
 
   <!-- ========================================================= -->
-  <!-- 3. DISCOVER STORE SCREEN                                  -->
+  <!-- 3. SETTINGS SCREEN (PlayStation 2-Column Layout)          -->
+  <!-- ========================================================= -->
+  <div id="settings-screen" class="screen-view">
+
+    <header class="sub-bar">
+      <div class="sub-bar-left">
+        <button id="btn-settings-back" class="sys-action-btn">Back</button>
+        <span class="sub-heading">Settings</span>
+      </div>
+    </header>
+
+    <div class="settings-layout">
+      <!-- Left Category Sidebar -->
+      <nav class="settings-nav" id="settings-nav">
+        <button class="settings-nav-item active" data-panel="panel-appearance">Appearance</button>
+        <button class="settings-nav-item" data-panel="panel-personas">Personas</button>
+        <button class="settings-nav-item" data-panel="panel-content">Content &amp; Safety</button>
+        <button class="settings-nav-item" data-panel="panel-inference">Inference &amp; Limits</button>
+        <button class="settings-nav-item" data-panel="panel-security">Security</button>
+        <button class="settings-nav-item" data-panel="panel-devices">Devices</button>
+      </nav>
+
+      <!-- Right Settings Content -->
+      <div class="settings-content">
+
+        <!-- PANEL 1: APPEARANCE -->
+        <section id="panel-appearance" class="settings-panel active">
+          <h2 class="settings-panel-title">Appearance</h2>
+
+          <div class="setting-block">
+            <div class="setting-label">System Theme</div>
+            <div class="setting-sub">Switch between dark slate and pure platinum off-white.</div>
+            <div class="segmented-control" id="theme-segmented">
+              <button class="seg-btn active" data-theme="dark">Dark Slate</button>
+              <button class="seg-btn" data-theme="light">Pure Platinum (Off-White)</button>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-label">Accent Color</div>
+            <div class="setting-sub">Controls card selection glow, focus highlights, and the ambient background wave.</div>
+            <div class="accent-swatch-row" id="accent-swatches">
+              <button class="accent-swatch" data-color="#38bdf8" style="--swatch: #38bdf8;" title="Horizon Blue"></button>
+              <button class="accent-swatch" data-color="#818cf8" style="--swatch: #818cf8;" title="Indigo"></button>
+              <button class="accent-swatch" data-color="#a855f7" style="--swatch: #a855f7;" title="Ultraviolet"></button>
+              <button class="accent-swatch" data-color="#f43f5e" style="--swatch: #f43f5e;" title="Crimson"></button>
+              <button class="accent-swatch" data-color="#f59e0b" style="--swatch: #f59e0b;" title="Amber"></button>
+              <button class="accent-swatch" data-color="#10b981" style="--swatch: #10b981;" title="Emerald"></button>
+              <button class="accent-swatch" data-color="#e2e8f0" style="--swatch: #e2e8f0;" title="Platinum Silver"></button>
+              <label class="accent-custom-picker" title="Custom Color">
+                <input type="color" id="input-custom-accent" value="#38bdf8">
+                <span class="custom-picker-label">Custom</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-label">Ambient Background Wave</div>
+                <div class="setting-sub">Interactive flowing ribbon wave rendered in your accent color.</div>
+              </div>
+              <button id="btn-toggle-wave" class="toggle-switch on" aria-pressed="true">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 2: PERSONAS -->
+        <section id="panel-personas" class="settings-panel">
+          <h2 class="settings-panel-title">Personas</h2>
+          <div class="setting-sub" style="margin-bottom: 24px;">Manage your player identities used when launching characters or worlds.</div>
+
+          <div id="settings-personas-list" class="personas-list"></div>
+
+          <div class="setting-block" style="margin-top: 28px;">
+            <div class="setting-label">New Player Persona</div>
+            <form id="form-new-persona" class="settings-form" onsubmit="return false;">
+              <input type="text" id="input-persona-name" class="settings-input" placeholder="Name (e.g. V, Alex, Nomad)">
+              <textarea id="input-persona-bio" class="settings-textarea" rows="3" placeholder="Short background or traits..."></textarea>
+              <div>
+                <button type="submit" id="btn-create-persona" class="btn-console-primary btn-compact">Add Persona</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- PANEL 3: CONTENT & SAFETY -->
+        <section id="panel-content" class="settings-panel">
+          <h2 class="settings-panel-title">Content &amp; Safety</h2>
+
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-label">Allow NSFW Content</div>
+                <div class="setting-sub">Enables NSFW results in the Discover store and unrestricts mature story themes.</div>
+              </div>
+              <button id="btn-setting-nsfw" class="toggle-switch" aria-pressed="false">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 4: INFERENCE & LIMITS -->
+        <section id="panel-inference" class="settings-panel">
+          <h2 class="settings-panel-title">Inference &amp; Limits</h2>
+
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div class="setting-label">Max Response Tokens</div>
+              <span id="val-max-tokens" class="setting-value">512</span>
+            </div>
+            <input type="range" id="range-max-tokens" class="settings-range" min="128" max="2048" step="64" value="512">
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div class="setting-label">Temperature</div>
+              <span id="val-temperature" class="setting-value">0.85</span>
+            </div>
+            <input type="range" id="range-temperature" class="settings-range" min="0.1" max="1.5" step="0.05" value="0.85">
+          </div>
+        </section>
+
+        <!-- PANEL 5: SECURITY -->
+        <section id="panel-security" class="settings-panel">
+          <h2 class="settings-panel-title">Security</h2>
+
+          <div class="setting-block">
+            <div class="setting-label">Change Passkey</div>
+            <div class="setting-sub">Update the passkey required to unlock the web console.</div>
+            <form id="form-change-passkey" class="settings-form" onsubmit="return false;">
+              <input type="password" id="input-current-pass" class="settings-input" placeholder="Current passkey">
+              <input type="password" id="input-new-pass" class="settings-input" placeholder="New passkey">
+              <div>
+                <button type="submit" id="btn-save-passkey" class="btn-console-primary btn-compact">Update Passkey</button>
+              </div>
+              <div id="passkey-status-msg" class="setting-status-msg"></div>
+            </form>
+          </div>
+        </section>
+
+        <!-- PANEL 6: DEVICES -->
+        <section id="panel-devices" class="settings-panel">
+          <h2 class="settings-panel-title">Devices</h2>
+          <div class="setting-block">
+            <div class="setting-label">Host Machine</div>
+            <div class="setting-sub">Local GPU Engine (NVIDIA RTX 4070) • Listening on port 7777.</div>
+          </div>
+          <div class="setting-block">
+            <div class="setting-label">Mobile Companion Devices</div>
+            <div class="setting-sub">No paired mobile devices yet. Tailscale Android companion pairing will appear here.</div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 4. DISCOVER STORE SCREEN                                  -->
   <!-- ========================================================= -->
   <div id="store-screen" class="screen-view">
 
@@ -118,9 +282,7 @@
 
     <main class="store-main">
       <div id="store-status-line" class="store-status-line"></div>
-      <div id="store-grid" class="store-grid">
-        <!-- Populated from live chub.ai API -->
-      </div>
+      <div id="store-grid" class="store-grid"></div>
 
       <div class="store-pagination">
         <button id="btn-store-prev" class="sys-action-btn" disabled>Previous</button>

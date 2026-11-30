@@ -215,11 +215,28 @@ def list_user_personas():
 def create_user_persona(req: CreateUserPersonaRequest):
     persona_id = f"user_{uuid.uuid4().hex[:8]}"
     with get_db() as conn:
+        if req.is_default:
+            conn.execute("UPDATE user_personas SET is_default = 0;")
         conn.execute(
             "INSERT INTO user_personas (id, name, bio, is_default) VALUES (?, ?, ?, ?);",
             (persona_id, req.name, req.bio, 1 if req.is_default else 0),
         )
     return {"id": persona_id, "name": req.name}
+
+
+@app.post("/api/v1/user-personas/{persona_id}/default")
+def set_default_user_persona(persona_id: str):
+    with get_db() as conn:
+        conn.execute("UPDATE user_personas SET is_default = 0;")
+        conn.execute("UPDATE user_personas SET is_default = 1 WHERE id = ?;", (persona_id,))
+    return {"status": "ok", "default_id": persona_id}
+
+
+@app.delete("/api/v1/user-personas/{persona_id}")
+def delete_user_persona(persona_id: str):
+    with get_db() as conn:
+        conn.execute("DELETE FROM user_personas WHERE id = ?;", (persona_id,))
+    return {"status": "deleted", "id": persona_id}
 
 
 # --- Conversations ---
