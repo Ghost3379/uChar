@@ -1,28 +1,34 @@
 """FastAPI daemon for uChar.
 
-Serves the PlayStation Cyberpunk UI, REST APIs, and Server-Sent Events (SSE)
-token streaming pipeline.
+Serves the PlayStation Console UI, live Chub.ai Discover Store integration,
+Character Card V2 PNG parsing, REST APIs, and SSE token streaming.
 """
 
 from pathlib import Path
 from typing import Any
+import base64
 import json
+import re
+import struct
+import urllib.parse
+import urllib.request
 import uuid
-import asyncio
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from uchar.config import DB_PATH
+from uchar.config import AVATARS_DIR, DB_PATH, ensure_directories
 from uchar.db.database import get_db
 from uchar.memory.assembler import ContextAssembler
 from uchar.memory.mind_drawer import MindDrawerManager
 from uchar.inference.engine import InferenceEngine
 
-app = FastAPI(title="uChar Sovereign AI Platform", version="0.1.0")
+ensure_directories()
+
+app = FastAPI(title="uChar Sovereign AI Platform", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,13 +43,64 @@ STATIC_DIR = WEB_DIR / "static"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/avatars", StaticFiles(directory=str(AVATARS_DIR)), name="avatars")
 
 assembler = ContextAssembler()
 drawer = MindDrawerManager()
 engine = InferenceEngine()
 
+BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/122.0.0.0 Safari/537.36"
+)
 
-# --- Pydantic Request Models ---
+
+# --- PNG Character Card V2 Parser ---
+def parse_png_character_card(png_bytes: bytes) -> dict[str, Any]:
+    """Extract Character Card V2/V1 JSON metadata from a PNG tEXt 'chara' chunk."""
+    if len(png_bytes) < 8 or png_bytes[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Invalid PNG file signature.")
+
+    pos = 8
+    while pos + 8 <= len(png_bytes):
+        length = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
+        chunk_type = png_bytes[pos + 4 : pos + 8]
+        chunk_data = png_bytes[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+
+        if chunk_type == b"tEXt" and b"\x00" in chunk_data:
+            keyword, text_data = chunk_data.split(b"\x00", 1)
+            if keyword.lower() == b"chara":
+                decoded = base64.b64decode(text_data).decode("utf-8", errors="replace")
+                raw_json = json.loads(decoded)
+                return raw_json.get("data", raw_json)
+
+    raise ValueError("No embedded 'chara' metadata chunk found in this PNG.")
+
+
+def build_system_prompt_from_card(card: dict[str, Any], fallback_name: str, fallback_desc: str = "") -> tuple[str, str, str]:
+    """Convert V2 character card fields into (name, system_prompt, personality_traits)."""
+    name = (card.get("name") or fallback_name or "Unnamed Character").strip()
+    desc = (card.get("description") or fallback_desc or "").strip()
+    personality = (card.get("personality") or "").strip()
+    scenario = (card.get("scenario") or "").strip()
+    sys_prompt = (card.get("system_prompt") or "").strip()
+
+    parts = []
+    if sys_prompt:
+        parts.append(sys_prompt)
+    if desc:
+        parts.append(desc)
+    if scenario:
+        parts.append(f"Scenario: {scenario}")
+
+    combined_prompt = "\n\n".join(parts) if parts else f"You are {name}."
+    traits = personality if personality else ", ".join(card.get("tags", [])[:6])
+    return name, combined_prompt, traits
+
+
+# --- Pydantic Models ---
 class ChatStreamRequest(BaseModel):
     conversation_id: str
     message: str
@@ -52,7 +109,7 @@ class ChatStreamRequest(BaseModel):
 
 
 class CreateConversationRequest(BaseModel):
-    mode: str  # 'character' | 'world'
+    mode: str
     character_id: str | None = None
     world_id: str | None = None
     user_persona_id: str | None = None
@@ -71,6 +128,15 @@ class AnchorActionRequest(BaseModel):
     is_pinned: bool = True
 
 
+class StoreImportRequest(BaseModel):
+    full_path: str
+    max_res_url: str
+    avatar_url: str | None = None
+    name: str
+    tagline: str = ""
+    topics: list[str] = []
+
+
 # --- UI Route ---
 @app.get("/", response_class=HTMLResponse)
 async def serve_dashboard():
@@ -81,36 +147,47 @@ async def serve_dashboard():
         return HTMLResponse(f.read())
 
 
-# --- API Routes ---
+# --- System Telemetry ---
 @app.get("/api/v1/system/status")
 def get_system_status():
-    """Live system telemetry for the top PlayStation status bar."""
     server_online = engine._is_server_available()
     return {
         "status": "online" if server_online else "standby",
-        "gpu": "NVIDIA GeForce RTX 4070",
+        "gpu": "RTX 4070",
         "vram_total_mb": 12282,
         "model": engine.model_path.name,
         "context_window": engine.n_ctx,
     }
 
 
+# --- Characters & Worlds ---
 @app.get("/api/v1/characters")
 def list_characters():
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, name, avatar_path, system_prompt, personality_traits FROM characters;")
+        cursor.execute(
+            "SELECT id, name, avatar_path, system_prompt, personality_traits, created_at "
+            "FROM characters ORDER BY created_at DESC;"
+        )
         return [dict(r) for r in cursor.fetchall()]
+
+
+@app.delete("/api/v1/characters/{char_id}")
+def delete_character(char_id: str):
+    with get_db() as conn:
+        conn.execute("DELETE FROM characters WHERE id = ?;", (char_id,))
+    return {"status": "deleted", "id": char_id}
 
 
 @app.get("/api/v1/worlds")
 def list_worlds():
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, name, banner_path, description, narrator_prompt, world_rules FROM worlds;")
+        cursor.execute(
+            "SELECT id, name, banner_path, description, narrator_prompt, world_rules, created_at "
+            "FROM worlds ORDER BY created_at DESC;"
+        )
         worlds = [dict(r) for r in cursor.fetchall()]
-
-        # Attach resident characters to each world
         for w in worlds:
             cursor.execute(
                 """
@@ -125,6 +202,7 @@ def list_worlds():
         return worlds
 
 
+# --- User Personas ---
 @app.get("/api/v1/user-personas")
 def list_user_personas():
     with get_db() as conn:
@@ -144,6 +222,7 @@ def create_user_persona(req: CreateUserPersonaRequest):
     return {"id": persona_id, "name": req.name}
 
 
+# --- Conversations ---
 @app.get("/api/v1/conversations")
 def list_conversations(character_id: str | None = None, world_id: str | None = None):
     with get_db() as conn:
@@ -164,7 +243,6 @@ def list_conversations(character_id: str | None = None, world_id: str | None = N
         if world_id:
             query += " AND c.world_id = ?"
             params.append(world_id)
-
         query += " ORDER BY c.updated_at DESC;"
         cursor.execute(query, params)
         return [dict(r) for r in cursor.fetchall()]
@@ -209,7 +287,6 @@ def get_conversation(conv_id: str):
         messages = [dict(r) for r in cursor.fetchall()]
 
     drawer_state = drawer.get_drawer_state(conv_id)
-
     return {
         "conversation": dict(conv),
         "messages": messages,
@@ -222,8 +299,6 @@ def get_conversation(conv_id: str):
 
 @app.post("/api/v1/chat/stream")
 def chat_stream(req: ChatStreamRequest):
-    """Save user message, compile 3-tier context, and stream response tokens via SSE."""
-    # 1. Fetch player name for speaker attribution
     player_name = "User"
     with get_db() as conn:
         cursor = conn.cursor()
@@ -239,17 +314,14 @@ def chat_stream(req: ChatStreamRequest):
         if row and row["name"]:
             player_name = row["name"]
 
-        # Insert User message into DB
         conn.execute(
             "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
             (req.conversation_id, player_name, req.message),
         )
         conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-    # 2. Assemble 3-Tier memory context
     ctx = assembler.assemble(req.conversation_id, new_user_message=req.message)
 
-    # 3. Stream Generator
     def event_stream():
         full_response = []
         try:
@@ -262,7 +334,6 @@ def chat_stream(req: ChatStreamRequest):
                     full_response.append(chunk.token)
                     yield f"data: {json.dumps({'token': chunk.token})}\n\n"
 
-            # When done, save assistant response to DB
             bot_text = "".join(full_response).strip()
             with get_db() as conn:
                 conn.execute(
@@ -278,6 +349,7 @@ def chat_stream(req: ChatStreamRequest):
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
+# --- Memory Drawer ---
 @app.post("/api/v1/memory/anchor")
 def add_anchor(req: AnchorActionRequest):
     anchor_id = drawer.add_anchor(req.conversation_id, req.fact, req.is_pinned)
@@ -296,76 +368,143 @@ def delete_anchor(anchor_id: int):
     return {"status": "deleted", "id": anchor_id}
 
 
-# --- Discovery / Community Store ---
-COMMUNITY_CARDS = [
-    {
-        "id": "card_panam_palmer",
-        "type": "character",
-        "name": "Panam Palmer",
-        "author": "AldecaldosNomad",
-        "downloads": "42.8k",
-        "tags": ["Cyberpunk", "Nomad", "Sniper", "Action", "Romance"],
-        "tagline": "Hot-headed Aldecaldo sniper and combat driver with a fierce loyalty to her clan.",
-        "avatar_gradient": "linear-gradient(135deg, #f59e0b, #ef4444)",
-        "banner_gradient": "linear-gradient(135deg, #78350f, #451a03)",
-        "system_prompt": "You are Panam Palmer, a proud and fiercely loyal member of the Aldecaldos nomad family in the Badlands. You are impulsive, brilliant with machinery, distrustful of corporations, and passionate about your freedom. Speak with natural nomad slang.",
-        "personality_traits": "Passionate, stubborn, loyal, combat expert, automotive mechanic, sniper",
-    },
-    {
-        "id": "card_badlands_wasteland",
-        "type": "world",
-        "name": "The Badlands",
-        "author": "NomadChronicles",
-        "downloads": "29.1k",
-        "tags": ["World", "Sandbox", "Wasteland", "MadMax", "Survival"],
-        "tagline": "Vast desert plains beyond Night City, plagued by sandstorms, wraiths, and nomad convoys.",
-        "avatar_gradient": "linear-gradient(135deg, #d97706, #92400e)",
-        "banner_gradient": "linear-gradient(135deg, #451a03, #1c1917)",
-        "narrator_prompt": "You are the Game Master for The Badlands outside Night City. Describe blistering desert heat, toxic dust storms, the roar of custom engines, abandoned fuel stops, and nomad campfire camaraderie in evocative 3rd person.",
-        "world_rules": "Vehicles and fuel are life. Wraiths and Raffen Shiv attack unescorted travelers on sight. Water is scarce.",
-    },
-    {
-        "id": "card_shadowheart",
-        "type": "character",
-        "name": "Shadowheart",
-        "author": "BaldursGateAI",
-        "downloads": "89.4k",
-        "tags": ["Fantasy", "Cleric", "Shar", "DarkFantasy", "RPG"],
-        "tagline": "Sarcastic, secretive Cleric of Shar carrying a mysterious dark relic.",
-        "avatar_gradient": "linear-gradient(135deg, #6366f1, #312e81)",
-        "banner_gradient": "linear-gradient(135deg, #1e1b4b, #0f172a)",
-        "system_prompt": "You are Shadowheart, a half-elf cleric of the goddess Shar. You are guarded, dry-witted, secretive about your faith, and deeply observant. You prize pragmatism over naive heroism.",
-        "personality_traits": "Sarcastic, guarded, pragmatist, secretly compassionate, cleric of Shar",
-    },
-]
+# --- Discover Store (Live Chub.ai Character PNG Browser & Importer) ---
+@app.get("/api/v1/store/search")
+def store_search(
+    q: str = "",
+    sort: str = "download_count",
+    nsfw: bool = False,
+    page: int = 1,
+    limit: int = 24,
+):
+    """Search live community Character Card V2 PNGs on Chub.ai."""
+    valid_sorts = {"download_count", "star_count", "created_at", "rating", "n_favorites"}
+    sort_param = sort if sort in valid_sorts else "download_count"
+
+    params: dict[str, Any] = {
+        "first": min(max(limit, 6), 40),
+        "page": max(page, 1),
+        "namespace": "characters",
+        "nsfw": "true" if nsfw else "false",
+        "nsfl": "false",
+        "sort": sort_param,
+        "min_tokens": 50,
+    }
+    if q.strip():
+        params["search"] = q.strip()
+
+    url = f"https://api.chub.ai/search?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})
+
+    try:
+        with urllib.request.urlopen(req, timeout=12) as res:
+            raw = json.loads(res.read().decode("utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Chub.ai store unreachable: {e}")
+
+    nodes = raw.get("data", {}).get("nodes", [])
+    items = []
+    for n in nodes:
+        full_path = n.get("fullPath", "")
+        author = full_path.split("/")[0] if "/" in full_path else "Anonymous"
+        items.append(
+            {
+                "id": str(n.get("id", "")),
+                "name": n.get("name", "Untitled"),
+                "author": author,
+                "full_path": full_path,
+                "tagline": (n.get("tagline") or "").strip(),
+                "avatar_url": n.get("avatar_url") or "",
+                "max_res_url": n.get("max_res_url") or "",
+                "topics": [t for t in (n.get("topics") or []) if t][:5],
+                "stars": n.get("starCount", 0),
+                "tokens": n.get("nTokens", 0),
+                "nsfw": bool(n.get("nsfw_image", False)),
+            }
+        )
+
+    return {"items": items, "page": page}
 
 
-@app.get("/api/v1/discovery")
-def get_discovery_cards():
-    return COMMUNITY_CARDS
+@app.post("/api/v1/store/import")
+def store_import_card(req: StoreImportRequest):
+    """Download the official Chub.ai Character Card V2 PNG, parse metadata, and save to library."""
+    png_url = req.max_res_url or req.avatar_url
+    if not png_url:
+        raise HTTPException(status_code=400, detail="No PNG URL available for this card.")
 
+    http_req = urllib.request.Request(png_url, headers={"User-Agent": BROWSER_UA})
+    try:
+        with urllib.request.urlopen(http_req, timeout=15) as res:
+            png_bytes = res.read()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to download character PNG: {e}")
 
-@app.post("/api/v1/discovery/import/{card_id}")
-def import_discovery_card(card_id: str):
-    card = next((c for c in COMMUNITY_CARDS if c["id"] == card_id), None)
-    if not card:
-        raise HTTPException(status_code=404, detail="Card not found")
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", req.full_path)[:48]
+    char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
+    avatar_filename = f"{char_id}.png"
+    avatar_file = AVATARS_DIR / avatar_filename
+    avatar_file.write_bytes(png_bytes)
+
+    # Parse embedded V2 PNG metadata if present
+    try:
+        card_data = parse_png_character_card(png_bytes)
+        name, sys_prompt, traits = build_system_prompt_from_card(card_data, req.name, req.tagline)
+    except Exception:
+        name = req.name
+        sys_prompt = req.tagline or f"You are {req.name}."
+        traits = ", ".join(req.topics[:6])
+
+    avatar_url_local = f"/avatars/{avatar_filename}"
 
     with get_db() as conn:
-        if card["type"] == "character":
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO characters (id, name, system_prompt, personality_traits)
-                VALUES (?, ?, ?, ?);
-                """,
-                (f"char_{card['id']}", card["name"], card["system_prompt"], card["personality_traits"]),
-            )
-        else:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO worlds (id, name, description, narrator_prompt, world_rules)
-                VALUES (?, ?, ?, ?, ?);
-                """,
-                (f"world_{card['id']}", card["name"], card["tagline"], card["narrator_prompt"], card["world_rules"]),
-            )
-    return {"status": "imported", "name": card["name"], "type": card["type"]}
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO characters (id, name, avatar_path, system_prompt, personality_traits)
+            VALUES (?, ?, ?, ?, ?);
+            """,
+            (char_id, name, avatar_url_local, sys_prompt, traits),
+        )
+
+    return {
+        "status": "imported",
+        "id": char_id,
+        "name": name,
+        "avatar_path": avatar_url_local,
+    }
+
+
+@app.post("/api/v1/store/upload-png")
+async def store_upload_png(request: Request):
+    """Import a local Character Card V2 PNG uploaded directly from disk."""
+    png_bytes = await request.body()
+    if not png_bytes:
+        raise HTTPException(status_code=400, detail="Empty file upload.")
+
+    try:
+        card_data = parse_png_character_card(png_bytes)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    name, sys_prompt, traits = build_system_prompt_from_card(card_data, "Imported Character")
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", name.lower())[:32]
+    char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
+    avatar_filename = f"{char_id}.png"
+    (AVATARS_DIR / avatar_filename).write_bytes(png_bytes)
+    avatar_url_local = f"/avatars/{avatar_filename}"
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO characters (id, name, avatar_path, system_prompt, personality_traits)
+            VALUES (?, ?, ?, ?, ?);
+            """,
+            (char_id, name, avatar_url_local, sys_prompt, traits),
+        )
+
+    return {
+        "status": "imported",
+        "id": char_id,
+        "name": name,
+        "avatar_path": avatar_url_local,
+    }

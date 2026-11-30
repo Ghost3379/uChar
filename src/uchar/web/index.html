@@ -17,15 +17,15 @@
   <div id="lock-screen" class="screen-view active">
     <div class="lock-container">
       <div class="lock-brand">uChar</div>
-      <div class="lock-instruction">Enter system passkey to unlock</div>
+      <div class="lock-instruction">Enter passkey</div>
 
       <form id="login-form" class="lock-form" onsubmit="return false;">
-        <input 
-          type="password" 
-          id="passkey-input" 
-          class="lock-input" 
-          placeholder="Passkey" 
-          autofocus 
+        <input
+          type="password"
+          id="passkey-input"
+          class="lock-input"
+          placeholder="Passkey"
+          autofocus
           autocomplete="current-password"
         >
         <button type="submit" id="btn-unlock" class="lock-submit-btn">Unlock</button>
@@ -38,7 +38,7 @@
   <!-- 2. MAIN CONSOLE DASHBOARD                                 -->
   <!-- ========================================================= -->
   <div id="dashboard-screen" class="screen-view">
-    
+
     <!-- Top System Bar -->
     <header class="sys-bar">
       <div class="sys-left">
@@ -48,7 +48,7 @@
         <button id="btn-theme-toggle" class="sys-action-btn" title="Toggle Theme">Off-White</button>
         <div class="sys-indicator">
           <span class="indicator-dot"></span>
-          <span id="sys-vram-text">RTX 4070 Ready</span>
+          <span id="sys-vram-text">RTX 4070</span>
         </div>
         <div class="sys-clock" id="sys-clock">12:00</div>
         <button id="btn-lock-system" class="sys-action-btn">Lock</button>
@@ -57,70 +57,103 @@
 
     <!-- Main Console Stage -->
     <main class="console-main">
-      
-      <!-- Horizontal Game/App Carousel -->
+
+      <!-- Horizontal App / Character Ribbon -->
       <div class="carousel-container">
         <div class="carousel-track" id="card-carousel">
-          
-          <!-- TILE 1: SETTINGS (Far Left) -->
-          <div class="console-card system-card selected" data-id="card-settings" data-title="Settings" data-desc="Configure appearance, token limits, NSFW controls, personas, and connected devices.">
-            <div class="card-art settings-art">
-              <svg viewBox="0 0 24 24" class="card-icon" fill="none" stroke="currentColor" stroke-width="1.8">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
-            </div>
-            <span class="card-badge">System</span>
-            <div class="card-footer-label">Settings</div>
-          </div>
-
-          <!-- TILE 2: DISCOVER / STORE (Next to Settings) -->
-          <div class="console-card store-card" data-id="card-discover" data-title="Discovery Store" data-desc="Explore and import community character cards and worlds from online repositories.">
-            <div class="card-art store-art">
-              <svg viewBox="0 0 24 24" class="card-icon" fill="none" stroke="currentColor" stroke-width="1.8">
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <path d="M16 10a4 4 0 0 1-8 0"></path>
-              </svg>
-            </div>
-            <span class="card-badge">Store</span>
-            <div class="card-footer-label">Discover</div>
-          </div>
-
-          <!-- TILE 3: NIGHT CITY (Freeroam World) -->
-          <div class="console-card game-card" data-id="card-world-nc" data-title="Night City" data-type="Freeroam World" data-desc="A sprawling cyberpunk megacity. Open sandbox narrative with ambient narration and resident characters.">
-            <div class="card-art world-art">
-              <div class="card-text-art">NC</div>
-            </div>
-            <span class="card-badge">World</span>
-            <div class="card-footer-label">Night City</div>
-          </div>
-
-          <!-- TILE 4: JUDY ALVAREZ (1-on-1 Persona) -->
-          <div class="console-card game-card" data-id="card-char-judy" data-title="Judy Alvarez" data-type="Character Persona" data-desc="Skilled braindance technician and Mox associate. Direct first-person interaction.">
-            <div class="card-art persona-art">
-              <div class="card-text-art">JA</div>
-            </div>
-            <span class="card-badge">Persona</span>
-            <div class="card-footer-label">Judy Alvarez</div>
-          </div>
-
+          <!-- Populated dynamically: Settings, Discover, then user's library cards -->
         </div>
       </div>
 
-      <!-- Selected Item Detail Hub (Below Carousel) -->
+      <!-- Focused Item Detail Hub -->
       <section class="item-detail-hub">
-        <div class="detail-type" id="detail-type">SYSTEM APP</div>
+        <div class="detail-type" id="detail-type">SYSTEM</div>
         <h1 class="detail-title" id="detail-title">Settings</h1>
         <p class="detail-description" id="detail-desc">
-          Configure appearance, token limits, NSFW controls, personas, and connected devices.
+          Appearance, NSFW controls, personas, passkey, token limits, and devices.
         </p>
         <div class="detail-actions">
           <button class="btn-console-primary" id="btn-primary-action">Open Settings</button>
+          <button class="btn-console-secondary hidden" id="btn-secondary-action">Remove</button>
         </div>
       </section>
 
     </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 3. DISCOVER STORE SCREEN                                  -->
+  <!-- ========================================================= -->
+  <div id="store-screen" class="screen-view">
+
+    <header class="store-bar">
+      <div class="store-bar-left">
+        <button id="btn-store-back" class="sys-action-btn">Back</button>
+        <span class="store-heading">Discover</span>
+      </div>
+
+      <div class="store-controls">
+        <form id="store-search-form" class="store-search-form" onsubmit="return false;">
+          <input
+            type="text"
+            id="store-search-input"
+            class="store-input"
+            placeholder="Search chub.ai characters..."
+          >
+        </form>
+
+        <select id="store-sort-select" class="store-select">
+          <option value="download_count">Most Downloaded</option>
+          <option value="star_count">Top Rated</option>
+          <option value="created_at">Newest</option>
+          <option value="n_favorites">Most Favorited</option>
+        </select>
+
+        <button id="btn-store-nsfw" class="sys-action-btn" data-nsfw="false">SFW Only</button>
+
+        <input type="file" id="png-upload-input" accept=".png" class="hidden">
+        <button id="btn-upload-png" class="btn-console-primary btn-compact">Import PNG</button>
+      </div>
+    </header>
+
+    <main class="store-main">
+      <div id="store-status-line" class="store-status-line"></div>
+      <div id="store-grid" class="store-grid">
+        <!-- Populated from live chub.ai API -->
+      </div>
+
+      <div class="store-pagination">
+        <button id="btn-store-prev" class="sys-action-btn" disabled>Previous</button>
+        <span id="store-page-label" class="store-page-label">Page 1</span>
+        <button id="btn-store-next" class="sys-action-btn">Next</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- STORE CARD DETAIL MODAL                                   -->
+  <!-- ========================================================= -->
+  <div id="store-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-art-col">
+        <img id="modal-card-img" src="" alt="" class="modal-poster">
+      </div>
+      <div class="modal-info-col">
+        <div class="modal-meta-top">
+          <span id="modal-card-author" class="modal-author"></span>
+          <span id="modal-card-tokens" class="modal-tokens"></span>
+        </div>
+        <h2 id="modal-card-title" class="modal-title"></h2>
+        <p id="modal-card-tagline" class="modal-tagline"></p>
+        <div id="modal-card-tags" class="modal-tags"></div>
+
+        <div class="modal-actions">
+          <button id="btn-modal-import" class="btn-console-primary">Add to Library</button>
+          <button id="btn-modal-close" class="sys-action-btn">Close</button>
+        </div>
+        <div id="modal-import-status" class="modal-status"></div>
+      </div>
+    </div>
   </div>
 
   <script src="/static/js/app.js"></script>
