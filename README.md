@@ -24,11 +24,15 @@ typedef unsigned char uChar; /* Unbounded by signs. Raw memory. */
 
 ## Why uChar? The Problem with Commercial Apps
 
-Commercial platforms (Chai, Character.AI, etc.) have turned into predatory, degraded walled gardens:
-* **Predatory Monetization:** Energy bars, artificial waiting timers, and exorbitant subscription fees.
-* **Amnesia & Shallow Context:** Characters forget critical plot points, relationships, and promises made three messages ago.
-* **Immersion-Killing Guardrails:** Even mild drama, angst, or complex narrative themes trigger robotic corporate disclaimers.
-* **Zero Privacy:** Every personal word, story, and thought is stored, analyzed, and monetized on corporate database clusters.
+Commercial platforms (Chai, Character.AI, etc.) have degraded into predatory, fractured walled gardens:
+
+* **The "Paper Mask" Syndrome (Character Homogenization):** Under the hood, platforms run a single heavily-quantized base model choked by hidden corporate system prompts. No matter what character you create—a hardened space marine, a silent rogue, or a cynical detective—within 5 turns they all drop their persona and morph into the exact same clingy, sycophantic, cliché-spewing chatbot wearing a different paper mask.
+* **Double-Dipping Predatory Monetization:** You pay a monthly subscription fee, only to be nickel-and-dimed with microtransactions on top for "energy", "messages", or individual feature pieces.
+* **The "Vanishing Bot" Nightmare:** Community characters and months of your narrative investment randomly vanish or get shadowbanned overnight with zero warning or export options.
+* **Fractured, Broken Web Portals:** Abandoning clean, functional web apps in favor of bloated, glitchy, ad-infested interfaces that feel like they crawled out of the twilight zone.
+* **Amnesia & Shallow Context:** Traditional blunt sliding windows forget crucial plot revelations, promises, and inventory three messages after they happen.
+* **Immersion-Killing Guardrails:** Even mild fictional conflict, dark themes, or raw human emotion trigger preachy corporate safety deflections.
+* **Zero Privacy:** Every private thought, roleplay, and creative story is logged, analyzed, and permanently stored on corporate cloud servers.
 
 **uChar eliminates all of it.**
 
@@ -117,4 +121,6 @@ In the UI, you can slide out the character's **Mind Drawer** at any time to:
 
 ## License
 
-MIT © [Ghost3379](https://github.com/Ghost3379)
+GNU General Public License v3.0 (GPL-3.0) © [Ghost3379](https://github.com/Ghost3379)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
