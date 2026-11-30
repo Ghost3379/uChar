@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>uChar • Sovereign AI Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="theme-obsidian">
+
+  <!-- DYNAMIC CINEMATIC BACKDROP (Cross-fades on tile focus) -->
+  <div id="hero-backdrop" class="hero-backdrop">
+    <div class="backdrop-gradient"></div>
+    <div class="cyber-grid"></div>
+  </div>
+
+  <!-- CONSOLE TOP NAVIGATION BAR (PS5 Cross-Bar) -->
+  <header class="ps-header">
+    <div class="header-left">
+      <div class="brand-logo">
+        <span class="logo-uchar">µChar</span>
+        <span class="logo-sub">OS v1.0</span>
+      </div>
+
+      <nav class="console-nav">
+        <button class="nav-tab active" data-view="library-view" id="nav-library">
+          <span class="nav-icon">🎮</span> Games & Worlds
+        </button>
+        <button class="nav-tab" data-view="discovery-view" id="nav-discovery">
+          <span class="nav-icon">🌐</span> Discovery Store
+        </button>
+        <button class="nav-tab" data-view="personas-view" id="nav-personas">
+          <span class="nav-icon">👤</span> Player Profiles
+        </button>
+        <button class="nav-tab" data-view="settings-view" id="nav-settings">
+          <span class="nav-icon">⚙️</span> Settings
+        </button>
+      </nav>
+    </div>
+
+    <div class="header-right">
+      <div class="telemetry-pill">
+        <span class="pulse-dot"></span>
+        <span id="gpu-status-text">RTX 4070 • 68 t/s</span>
+      </div>
+      <div class="active-player-badge" id="active-player-pill" title="Active Player Persona">
+        <span class="player-avatar-small">V</span>
+        <span class="player-name-small" id="header-player-name">V (Streetkid)</span>
+      </div>
+      <div class="console-clock" id="console-clock">20:45</div>
+    </div>
+  </header>
+
+  <!-- MAIN APPLICATION STAGE -->
+  <main class="console-stage">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: PLAYSTATION HOME / LIBRARY (CAROUSEL & GAME HUB)  -->
+    <!-- ========================================================= -->
+    <section id="library-view" class="view-panel active">
+      <div class="library-container">
+        
+        <!-- HORIZONTAL APP TILE CAROUSEL -->
+        <div class="carousel-section">
+          <div class="carousel-track" id="apps-carousel">
+            <!-- Dynamically populated tiles -->
+          </div>
+        </div>
+
+        <!-- FOCUSED GAME HUB (Details when an app tile is selected) -->
+        <div class="game-hub" id="focused-game-hub">
+          <div class="hub-header">
+            <span class="hub-mode-badge" id="hub-type-badge">FREEROAM WORLD</span>
+            <h1 class="hub-title" id="hub-title">Night City</h1>
+            <p class="hub-tagline" id="hub-tagline">A neon-drenched megacity of risk, cyberware, chrome, and survival.</p>
+          </div>
+
+          <div class="hub-meta-row">
+            <div class="tags-container" id="hub-tags">
+              <span class="tag">#Cyberpunk</span>
+              <span class="tag">#OpenWorld</span>
+              <span class="tag">#3-Tier Memory</span>
+            </div>
+          </div>
+
+          <div class="hub-action-row">
+            <button class="btn-play-primary" id="btn-play-game">
+              <span class="play-icon">▶</span>
+              <span class="play-text">PLAY / LAUNCH</span>
+            </button>
+            <button class="btn-secondary" id="btn-hub-saves">
+              <span>💾</span> Story Saves (<span id="hub-save-count">1</span>)
+            </button>
+            <button class="btn-secondary" id="btn-hub-lore">
+              <span>📖</span> Lore & Cast
+            </button>
+          </div>
+
+          <!-- RECENT STORY SAVES PREVIEW -->
+          <div class="recent-saves-hub">
+            <h3 class="section-label">RECENT SESSIONS / SAVES</h3>
+            <div class="saves-grid" id="hub-saves-list">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: DISCOVERY / STORE (CHUB.AI COMMUNITY CARDS)       -->
+    <!-- ========================================================= -->
+    <section id="discovery-view" class="view-panel">
+      <div class="discovery-container">
+        <div class="discovery-header">
+          <div>
+            <h1 class="view-title">Discovery Store</h1>
+            <p class="view-subtitle">Community AI character cards, lorebooks, and freeroam worlds. 1-click import to your local GPU library.</p>
+          </div>
+          <div class="discovery-search-box">
+            <input type="text" placeholder="Search cards, anime, cyberpunk, RPG..." id="discovery-search">
+          </div>
+        </div>
+
+        <div class="discovery-cards-grid" id="discovery-cards-grid">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 3: PLAYER PERSONAS (WHO IS PLAYING?)                 -->
+    <!-- ========================================================= -->
+    <section id="personas-view" class="view-panel">
+      <div class="personas-container">
+        <div class="view-header-flex">
+          <div>
+            <h1 class="view-title">Player Profiles</h1>
+            <p class="view-subtitle">Define who <em>you</em> are in the story. Switch identities between Streetkid, Nomad, Corpo, or custom roles.</p>
+          </div>
+          <button class="btn-primary" id="btn-new-persona">+ Create Player Profile</button>
+        </div>
+
+        <div class="personas-grid" id="personas-grid">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 4: SYSTEM SETTINGS                                   -->
+    <!-- ========================================================= -->
+    <section id="settings-view" class="view-panel">
+      <div class="settings-container">
+        <h1 class="view-title">Console Settings</h1>
+        <div class="settings-cards">
+          <div class="settings-card">
+            <h3>🎨 Visual Theme</h3>
+            <div class="theme-options">
+              <button class="theme-btn active" data-theme="theme-obsidian">Obsidian Cyberpunk</button>
+              <button class="theme-btn" data-theme="theme-neon">Neon Tokyo</button>
+              <button class="theme-btn" data-theme="theme-oled">Pitch OLED</button>
+            </div>
+          </div>
+          <div class="settings-card">
+            <h3>⚡ RTX 4070 Sampling Parameters</h3>
+            <div class="form-group">
+              <label>Temperature (Creativity): <span id="temp-val">0.85</span></label>
+              <input type="range" min="0.2" max="1.5" step="0.05" value="0.85" id="slider-temp">
+            </div>
+            <div class="form-group">
+              <label>Max New Tokens: <span id="tokens-val">512</span></label>
+              <input type="range" min="128" max="2048" step="64" value="512" id="slider-tokens">
+            </div>
+          </div>
+          <div class="settings-card">
+            <h3>🛡️ Sovereignty & Content Rules</h3>
+            <p class="text-muted">Zero filters. No corporate moralizing, no preachy disclaimers. 100% hosted on your dedicated <code>U:\</code> drive.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 5: IN-GAME / STORY STAGE (CINEMATIC CHAT VIEW)       -->
+    <!-- ========================================================= -->
+    <section id="story-view" class="view-panel story-stage">
+      <!-- IN-GAME TOP HUD -->
+      <div class="story-hud">
+        <button class="btn-hud-back" id="btn-exit-story">
+          <span class="hud-icon">⮌</span> Dashboard
+        </button>
+        <div class="story-title-info">
+          <span class="story-app-title" id="story-app-name">Night City</span>
+          <span class="story-mode-pill" id="story-mode-pill">Freeroam World</span>
+          <span class="story-session-title" id="story-session-title">Alley outside Lizzie's Bar</span>
+        </div>
+        <div class="story-hud-right">
+          <button class="btn-mind-drawer-toggle" id="btn-toggle-drawer">
+            <span class="brain-icon">🧠</span> Mind Drawer
+          </button>
+        </div>
+      </div>
+
+      <!-- SCROLLABLE DIALOGUE / NARRATIVE STREAM -->
+      <div class="story-messages-scroll" id="story-messages-scroll">
+        <div class="messages-container" id="story-messages-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- IN-GAME BOTTOM INPUT DOCK -->
+      <div class="story-input-dock">
+        <!-- Context Action Pills -->
+        <div class="quick-action-pills" id="quick-action-pills">
+          <button class="action-pill" data-prompt="I look around carefully and inspect my immediate surroundings.">🔍 Look Around</button>
+          <button class="action-pill" data-prompt="I check the weather and listen closely for sounds in the distance.">🌧️ Listen & Check Weather</button>
+          <button class="action-pill" data-prompt="I wait a few minutes to see who passes by or what happens next.">⏳ Wait / Observe</button>
+        </div>
+
+        <div class="input-bar-wrapper">
+          <textarea id="story-input" rows="1" placeholder="Type your action, speech, or thought... (Enter to send, Shift+Enter for newline)"></textarea>
+          <button class="btn-send-message" id="btn-send-message">
+            <span>Send</span>
+            <span class="send-arrow">➤</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- SLIDE-OUT MIND DRAWER (PS QUICK MENU)                     -->
+  <!-- ========================================================= -->
+  <aside class="mind-drawer" id="mind-drawer">
+    <div class="drawer-header">
+      <div class="drawer-title-row">
+        <span class="drawer-icon">🧠</span>
+        <h2>Mind Drawer</h2>
+      </div>
+      <button class="btn-close-drawer" id="btn-close-drawer">✕</button>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-drawer-tab="tab-tier1">Tier 1: Core Anchors</button>
+      <button class="drawer-tab" data-drawer-tab="tab-tier3">Tier 3: Past Chronicles</button>
+    </div>
+
+    <div class="drawer-content">
+      <!-- TAB: TIER 1 CORE ANCHORS -->
+      <div class="drawer-panel active" id="tab-tier1">
+        <div class="drawer-section-intro">
+          <p><strong>Permanent Semantic Anchors (Hippocampus):</strong> Injected into every prompt. Pinned facts are never forgotten.</p>
+        </div>
+
+        <div class="add-anchor-box">
+          <input type="text" id="input-new-anchor" placeholder="Inject permanent fact (e.g. 'V owes Judy a favor')...">
+          <button class="btn-primary-small" id="btn-add-anchor">+ Add</button>
+        </div>
+
+        <div class="anchors-list" id="anchors-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- TAB: TIER 3 PAST CHRONICLES -->
+      <div class="drawer-panel" id="tab-tier3">
+        <div class="drawer-section-intro">
+          <p><strong>Consolidated Episodic Archive (Neocortex):</strong> Long-term memory summaries compiled across past narrative chapters.</p>
+        </div>
+        <div class="episodes-list" id="episodes-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 1: WHO IS PLAYING? (SELECT USER PERSONA)            -->
+  <!-- ========================================================= -->
+  <div class="ps-modal-backdrop" id="modal-player-select">
+    <div class="ps-modal">
+      <div class="modal-header">
+        <span class="modal-console-badge">PLAYER SELECT</span>
+        <h2>Who is Playing?</h2>
+        <p>Choose your player persona for this storyline:</p>
+      </div>
+      <div class="player-select-grid" id="modal-player-grid">
+        <!-- Populated by JS -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="btn-cancel-player-select">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL 2: SELECT STORYLINE / SAVE FILE                     -->
+  <!-- ========================================================= -->
+  <div class="ps-modal-backdrop" id="modal-saves-select">
+    <div class="ps-modal modal-wide">
+      <div class="modal-header">
+        <span class="modal-console-badge">SELECT SAVE SLOT</span>
+        <h2 id="modal-save-app-title">Night City</h2>
+        <p>Resume an existing story session or start a fresh narrative arc:</p>
+      </div>
+      <div class="saves-select-grid" id="modal-saves-grid">
+        <!-- Populated by JS -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn-primary" id="btn-modal-new-save">+ Start New Storyline (Fresh Save)</button>
+        <button class="btn-secondary" id="btn-cancel-saves-select">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SCRIPTS -->
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
