@@ -103,9 +103,10 @@ def build_system_prompt_from_card(card: dict[str, Any], fallback_name: str, fall
 # --- Pydantic Models ---
 class ChatStreamRequest(BaseModel):
     conversation_id: str
-    message: str
+    message: str = ""
     temperature: float = 0.85
-    max_tokens: int = 512
+    max_tokens: int = 320
+    regenerate: bool = False
 
 
 class CreateConversationRequest(BaseModel):
@@ -397,6 +398,13 @@ def delete_conversation(conv_id: str):
     return {"status": "deleted", "id": conv_id}
 
 
+@app.delete("/api/v1/messages/{msg_id}")
+def delete_message(msg_id: int):
+    with get_db() as conn:
+        conn.execute("DELETE FROM messages WHERE id = ?;", (msg_id,))
+    return {"status": "deleted", "id": msg_id}
+
+
 @app.post("/api/v1/chat/stream")
 def chat_stream(req: ChatStreamRequest):
     player_name = "User"
@@ -425,27 +433,41 @@ def chat_stream(req: ChatStreamRequest):
             elif row["mode"] == "world":
                 char_name = "Narrator"
 
-        conn.execute(
-            "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
-            (req.conversation_id, player_name, req.message),
-        )
-        conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
+        if req.regenerate:
+            # Remove the last assistant message so we cleanly re-roll it
+            last_bot = cursor.execute(
+                "SELECT id FROM messages WHERE conversation_id = ? AND sender != 'user' ORDER BY id DESC LIMIT 1;",
+                (req.conversation_id,),
+            ).fetchone()
+            if last_bot:
+                conn.execute("DELETE FROM messages WHERE id = ?;", (last_bot["id"],))
+        else:
+            conn.execute(
+                "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
+                (req.conversation_id, player_name, req.message),
+            )
+            conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
     # Assemble context (message is already saved in Tier 2, so don't duplicate it)
     ctx = assembler.assemble(req.conversation_id, new_user_message=None)
 
-    # Inject active player persona and formatting rules into system prompt
+    # Substitute Character Card V2 placeholders ({{user}}, {{char}})
     prompt_text = ctx.prompt_text
+    prompt_text = re.sub(r"\{\{\s*user\s*\}\}", player_name, prompt_text, flags=re.IGNORECASE)
+    prompt_text = re.sub(r"\{\{\s*char\s*\}\}", char_name, prompt_text, flags=re.IGNORECASE)
+
+    # Inject active player persona, ironclad anti-godmodding, pacing, and formatting rules
+    first_name = player_name.split()[0] if player_name else "User"
     extra_directives = (
-        "\n\n[Formatting Rules]\n"
-        "Use *asterisks* for physical actions, expressions, and scene narration. "
-        "Use normal plain text for spoken dialogue. "
-        "Treat [square brackets] from the user as in-universe lore changes, scene shifts, or canon updates to follow immediately."
+        f"\n\n[Active Player Identity]\n"
+        f"The player's name is {player_name} (never call them 'V' or any other name unless explicitly stated). "
+        + (f"Background: {player_bio}" if player_bio else "")
+        + f"\n\n[STRICT ROLEPLAY RULES — NEVER BREAK THESE]\n"
+        f"1. NEVER write dialogue, actions, thoughts, facial expressions, or decisions for {player_name} (never write 'You say...', 'You nod...', '{first_name} asks...').\n"
+        f"2. ONLY control NPCs and describe the environment reacting to {player_name}. Stop your response immediately when it is {player_name}'s turn to speak or act.\n"
+        f"3. Keep responses concise and well-paced (1 to 3 short paragraphs) so every turn ends cleanly on a complete sentence.\n"
+        f"4. Use *asterisks* for physical actions and scene narration. Use normal plain text for spoken dialogue. Treat [square brackets] from {player_name} as direct out-of-character or in-universe canon instructions to obey immediately."
     )
-    if player_name and player_name != "User":
-        extra_directives += f"\n\n[User Persona]\nYou are interacting with {player_name}."
-        if player_bio:
-            extra_directives += f" {player_bio}"
 
     prompt_text = prompt_text.replace(
         "<|eot_id|><|start_header_id|>user<|end_header_id|>",
@@ -455,6 +477,7 @@ def chat_stream(req: ChatStreamRequest):
 
     def event_stream():
         full_response = []
+        finish_reason = None
         try:
             for chunk in engine.stream_generate(
                 prompt_text,
@@ -464,16 +487,26 @@ def chat_stream(req: ChatStreamRequest):
                 if chunk.token:
                     full_response.append(chunk.token)
                     yield f"data: {json.dumps({'token': chunk.token})}\n\n"
+                if chunk.finish_reason:
+                    finish_reason = chunk.finish_reason
 
             bot_text = "".join(full_response).strip()
+            # If cut off mid-sentence by max_tokens, trim cleanly to last sentence ending
+            if finish_reason == "length" and bot_text and bot_text[-1] not in ".!?\"*":
+                last_end = max(bot_text.rfind("."), bot_text.rfind("!"), bot_text.rfind("?"))
+                if last_end > len(bot_text) * 0.4:
+                    bot_text = bot_text[: last_end + 1].strip()
+                    yield f"data: {json.dumps({'replace': bot_text})}\n\n"
+
             with get_db() as conn:
-                conn.execute(
+                cur = conn.execute(
                     "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'character', ?, ?);",
                     (req.conversation_id, char_name, bot_text),
                 )
+                msg_id = cur.lastrowid
                 conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-            yield f"data: {json.dumps({'done': True, 'speaker': char_name})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'speaker': char_name, 'message_id': msg_id})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

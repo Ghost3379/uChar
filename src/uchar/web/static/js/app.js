@@ -1353,26 +1353,56 @@ document.addEventListener("DOMContentLoaded", () => {
       chatMessagesList.innerHTML = `<div class="chat-empty-state">Session ready. Send a message below to begin.</div>`;
       return;
     }
-    messages.forEach((m) => appendChatBubble(m.sender, m.speaker_name, m.content));
+    messages.forEach((m) => appendChatBubble(m.sender, m.speaker_name, m.content, m.id));
     scrollChatBottom();
   }
 
-  function appendChatBubble(sender, speaker, text) {
+  function appendChatBubble(sender, speaker, text, messageId = null) {
     const empty = chatMessagesList.querySelector(".chat-empty-state");
     if (empty) empty.remove();
 
     const el = document.createElement("div");
     el.className = `chat-msg ${sender === "user" ? "user" : "character"}`;
+    if (messageId) el.dataset.msgId = String(messageId);
+
+    const header = document.createElement("div");
+    header.className = "chat-msg-header";
 
     const label = document.createElement("div");
     label.className = "chat-msg-speaker";
     label.textContent = speaker || (sender === "user" ? chatState.playerName : chatState.characterName);
 
+    const actions = document.createElement("div");
+    actions.className = "chat-msg-actions";
+
+    if (sender !== "user") {
+      const regenBtn = document.createElement("button");
+      regenBtn.className = "chat-msg-action-btn";
+      regenBtn.textContent = "Regenerate";
+      regenBtn.addEventListener("click", () => regenerateLastResponse(el));
+      actions.appendChild(regenBtn);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "chat-msg-action-btn";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      const id = el.dataset.msgId;
+      if (id) {
+        await fetch(`/api/v1/messages/${encodeURIComponent(id)}`, { method: "DELETE" });
+      }
+      el.remove();
+    });
+    actions.appendChild(delBtn);
+
+    header.appendChild(label);
+    header.appendChild(actions);
+
     const body = document.createElement("div");
     body.className = "chat-msg-body";
     body.innerHTML = formatRoleplayText(text);
 
-    el.appendChild(label);
+    el.appendChild(header);
     el.appendChild(body);
     chatMessagesList.appendChild(el);
     return { el, body };
@@ -1382,6 +1412,15 @@ document.addEventListener("DOMContentLoaded", () => {
     chatMessagesScroll.scrollTop = chatMessagesScroll.scrollHeight;
   }
 
+  async function regenerateLastResponse(targetEl) {
+    if (chatState.isStreaming || !chatState.conversationId) return;
+    // Only regenerate cleanly if this is the latest assistant message
+    if (targetEl && targetEl === chatMessagesList.lastElementChild) {
+      targetEl.remove();
+    }
+    await streamAssistantReply("", true);
+  }
+
   async function sendChatMessage() {
     if (chatState.isStreaming || !chatState.conversationId) return;
     const text = chatTextarea.value.trim();
@@ -1389,20 +1428,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
     chatTextarea.value = "";
     chatTextarea.style.height = "auto";
-    chatState.isStreaming = true;
-    btnChatSend.disabled = true;
-
     appendChatBubble("user", chatState.playerName, text);
     scrollChatBottom();
 
-    const { body } = appendChatBubble("character", chatState.characterName, "");
+    await streamAssistantReply(text, false);
+  }
+
+  async function streamAssistantReply(userText, isRegenerate) {
+    chatState.isStreaming = true;
+    btnChatSend.disabled = true;
+
+    const { el, body } = appendChatBubble("character", chatState.characterName, "");
     const cursor = document.createElement("span");
     cursor.className = "chat-cursor";
     body.appendChild(cursor);
     scrollChatBottom();
 
     const temperature = parseFloat(localStorage.getItem("uchar_temperature") || "0.85");
-    const maxTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "512", 10);
+    const maxTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "320", 10);
 
     const startTime = performance.now();
     let tokenCount = 0;
@@ -1414,9 +1457,10 @@ document.addEventListener("DOMContentLoaded", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           conversation_id: chatState.conversationId,
-          message: text,
+          message: userText,
           temperature,
           max_tokens: maxTokens,
+          regenerate: isRegenerate,
         }),
       });
 
@@ -1441,12 +1485,17 @@ document.addEventListener("DOMContentLoaded", () => {
           if (data.error) {
             rawText += `\n[Error: ${data.error}]`;
             body.innerHTML = formatRoleplayText(rawText);
+          } else if (data.replace) {
+            rawText = data.replace;
+            body.innerHTML = formatRoleplayText(rawText);
           } else if (data.token) {
             rawText += data.token;
             tokenCount += 1;
             body.innerHTML = formatRoleplayText(rawText);
             body.appendChild(cursor);
             scrollChatBottom();
+          } else if (data.done && data.message_id) {
+            el.dataset.msgId = String(data.message_id);
           }
         }
       }
