@@ -46,6 +46,12 @@ def init_db(db_path: Path | str | None = None) -> Path:
 
     with get_db(target_path) as conn:
         conn.executescript(schema_sql)
+        # Safe migration for existing DBs created before user_persona_id was added
+        conv_cols = [r[1] for r in conn.execute("PRAGMA table_info(conversations);").fetchall()]
+        if "user_persona_id" not in conv_cols:
+            conn.execute(
+                "ALTER TABLE conversations ADD COLUMN user_persona_id TEXT REFERENCES user_personas(id) ON DELETE SET NULL;"
+            )
 
     return target_path
 
