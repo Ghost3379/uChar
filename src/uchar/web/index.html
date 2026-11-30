@@ -100,8 +100,8 @@
       <nav class="settings-nav" id="settings-nav">
         <button class="settings-nav-item active" data-panel="panel-appearance">Appearance</button>
         <button class="settings-nav-item" data-panel="panel-personas">Personas</button>
+        <button class="settings-nav-item" data-panel="panel-chat">Chat Settings</button>
         <button class="settings-nav-item" data-panel="panel-content">Content &amp; Safety</button>
-        <button class="settings-nav-item" data-panel="panel-inference">Inference &amp; Limits</button>
         <button class="settings-nav-item" data-panel="panel-security">Security</button>
         <button class="settings-nav-item" data-panel="panel-devices">Devices</button>
       </nav>
@@ -196,22 +196,50 @@
           </div>
         </section>
 
-        <!-- PANEL 4: INFERENCE & LIMITS -->
-        <section id="panel-inference" class="settings-panel">
-          <h2 class="settings-panel-title">Inference &amp; Limits</h2>
+        <!-- PANEL 3: CHAT SETTINGS -->
+        <section id="panel-chat" class="settings-panel">
+          <h2 class="settings-panel-title">Chat Settings</h2>
 
           <div class="setting-block">
-            <div class="setting-row-between">
-              <div class="setting-label">Max Response Tokens</div>
-              <span id="val-max-tokens" class="setting-value">512</span>
+            <div class="setting-label">Message Formatting Guide</div>
+            <div class="format-guide-box">
+              <div class="format-row">
+                <span class="format-token format-action">*action*</span>
+                <span class="format-desc">Physical actions, expressions, and scene narration</span>
+              </div>
+              <div class="format-row">
+                <span class="format-token">Normal text</span>
+                <span class="format-desc">Spoken dialogue</span>
+              </div>
+              <div class="format-row">
+                <span class="format-token format-lore">[brackets]</span>
+                <span class="format-desc">In-universe lore change, scene shift, or canon update</span>
+              </div>
             </div>
-            <input type="range" id="range-max-tokens" class="settings-range" min="128" max="2048" step="64" value="512">
           </div>
 
           <div class="setting-block">
             <div class="setting-row-between">
-              <div class="setting-label">Temperature</div>
-              <span id="val-temperature" class="setting-value">0.85</span>
+              <div>
+                <div class="setting-label">Max Response Length</div>
+                <div class="setting-sub">Upper limit for AI replies. Replies can be shorter to fit the conversation, never longer.</div>
+              </div>
+              <span id="val-max-tokens" class="setting-value">320 tok</span>
+            </div>
+            <input type="range" id="range-max-tokens" class="settings-range" min="96" max="1024" step="32" value="320">
+            <div class="length-preview-box">
+              <div class="length-preview-label">Max Length Example</div>
+              <div id="length-example-text" class="length-preview-text"></div>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-label">Creativity (Temperature)</div>
+                <div class="setting-sub">Controls randomness, not GPU heat. Lower is focused and predictable; higher is inventive and unpredictable.</div>
+              </div>
+              <span id="val-temperature" class="setting-value">0.85 — Balanced</span>
             </div>
             <input type="range" id="range-temperature" class="settings-range" min="0.1" max="1.5" step="0.05" value="0.85">
           </div>
@@ -388,10 +416,10 @@
   <!-- MODAL: SELECT SAVE / STORYLINE                            -->
   <!-- ========================================================= -->
   <div id="saves-modal" class="modal-overlay">
-    <div class="modal-box modal-narrow">
+    <div class="modal-box modal-saves">
       <div class="modal-narrow-body">
         <div class="detail-type" style="margin-bottom: 6px;">STORY SAVES</div>
-        <h2 id="saves-modal-title" class="modal-title" style="margin-bottom: 6px;">Character</h2>
+        <h2 id="saves-modal-title" class="modal-title modal-title-wrap" style="margin-bottom: 6px;">Character</h2>
         <p id="saves-modal-sub" class="setting-sub" style="margin-bottom: 20px;">Continue an existing chat or start a new one.</p>
         <div id="saves-modal-list" class="modal-select-list"></div>
         <div class="modal-actions" style="margin-top: 24px;">

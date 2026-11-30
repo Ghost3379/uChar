@@ -1221,6 +1221,113 @@ body.theme-light .card-badge {
   max-width: 500px;
 }
 
+.modal-saves {
+  grid-template-columns: 1fr;
+  max-width: 700px;
+}
+
+.modal-title-wrap {
+  font-size: 24px;
+  line-height: 1.25;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.save-row-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.save-rename-input {
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--accent-highlight);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 6px;
+  outline: none;
+}
+
+/* Chat Settings: Formatting Guide & Live Length Preview */
+.format-guide-box {
+  margin-top: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.format-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.format-token {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.format-action {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.format-lore {
+  color: var(--accent-highlight);
+}
+
+.format-desc {
+  color: var(--text-secondary);
+}
+
+.length-preview-box {
+  margin-top: 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.length-preview-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+}
+
+.length-preview-text {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+}
+
+/* Rich Roleplay Formatting inside Chat Messages */
+.msg-action {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.msg-lore {
+  color: var(--accent-highlight);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.94em;
+}
+
 .modal-narrow-body {
   padding: 32px;
 }

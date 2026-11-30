@@ -73,6 +73,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnSettingNsfw = document.getElementById("btn-setting-nsfw");
   const rangeMaxTokens = document.getElementById("range-max-tokens");
   const valMaxTokens = document.getElementById("val-max-tokens");
+  const lengthExampleText = document.getElementById("length-example-text");
   const rangeTemperature = document.getElementById("range-temperature");
   const valTemperature = document.getElementById("val-temperature");
   const formNewPersona = document.getElementById("form-new-persona");
@@ -659,21 +660,23 @@ document.addEventListener("DOMContentLoaded", () => {
       syncStoreNsfwButton();
     });
 
-    // Inference sliders
-    const savedTokens = localStorage.getItem("uchar_max_tokens") || "512";
-    const savedTemp = localStorage.getItem("uchar_temperature") || "0.85";
-    rangeMaxTokens.value = savedTokens;
-    valMaxTokens.textContent = savedTokens;
-    rangeTemperature.value = savedTemp;
-    valTemperature.textContent = savedTemp;
+    // Chat Settings sliders (Max Response Length + Creativity/Temperature)
+    const savedTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "320", 10);
+    const savedTemp = parseFloat(localStorage.getItem("uchar_temperature") || "0.85");
+    rangeMaxTokens.value = String(savedTokens);
+    updateLengthPreview(savedTokens);
+    rangeTemperature.value = String(savedTemp);
+    updateTemperatureLabel(savedTemp);
 
     rangeMaxTokens.addEventListener("input", () => {
-      valMaxTokens.textContent = rangeMaxTokens.value;
-      localStorage.setItem("uchar_max_tokens", rangeMaxTokens.value);
+      const val = parseInt(rangeMaxTokens.value, 10);
+      updateLengthPreview(val);
+      localStorage.setItem("uchar_max_tokens", String(val));
     });
     rangeTemperature.addEventListener("input", () => {
-      valTemperature.textContent = rangeTemperature.value;
-      localStorage.setItem("uchar_temperature", rangeTemperature.value);
+      const val = parseFloat(rangeTemperature.value);
+      updateTemperatureLabel(val);
+      localStorage.setItem("uchar_temperature", String(val));
     });
 
     // Personas form
@@ -719,6 +722,36 @@ document.addEventListener("DOMContentLoaded", () => {
   function setNsfwToggleUi(enabled) {
     btnSettingNsfw.classList.toggle("on", enabled);
     btnSettingNsfw.setAttribute("aria-pressed", String(enabled));
+  }
+
+  function updateTemperatureLabel(temp) {
+    let mood = "Balanced";
+    if (temp <= 0.45) mood = "Focused";
+    else if (temp >= 1.25) mood = "Wild";
+    else if (temp >= 1.0) mood = "Creative";
+    valTemperature.textContent = `${temp.toFixed(2)} — ${mood}`;
+  }
+
+  function updateLengthPreview(tokens) {
+    let tier = "Standard";
+    if (tokens <= 160) tier = "Short";
+    else if (tokens <= 384) tier = "Standard";
+    else if (tokens <= 640) tier = "Detailed";
+    else tier = "Long / Novel";
+    valMaxTokens.textContent = `${tier} (${tokens} tok)`;
+
+    const sampleSegments = [
+      `*She leans back against the rain-streaked glass, eyes narrowing as she glances down at the street below.* "You sure about this? Once we cross that line, there's no walking it back."`,
+      `\n\n*A distant siren cuts through the hum of neon signs while she checks the charge on her sidearm, sliding the magazine home with a quiet metallic click.* "I've seen crews try this exact play before. Half of them didn't make it past the first checkpoint."`,
+      `\n\n*She turns back toward you, expression softening just enough to betray the tension in her shoulders.* "Still... if anyone can pull a clean run out of this mess, it's you. Give me two minutes to clear the local security cameras and spoof our transit tags. Keep your head down until I give the signal."`,
+      `\n\n*Outside, the heavy downpour drums against the corrugated awning, washing streaks of cyan and crimson light across the flooded asphalt. Across the intersection, the armored transport idles with its headlights dimmed, two guards shifting impatiently under the overhang as the countdown on your HUD ticks closer to zero.*`,
+    ];
+
+    let text = sampleSegments[0];
+    if (tokens >= 192) text += sampleSegments[1];
+    if (tokens >= 384) text += sampleSegments[2];
+    if (tokens >= 640) text += sampleSegments[3];
+    lengthExampleText.innerHTML = formatRoleplayText(text);
   }
 
   async function loadSettingsPersonas() {
@@ -1189,17 +1222,57 @@ document.addEventListener("DOMContentLoaded", () => {
         const row = document.createElement("div");
         row.className = "modal-select-row";
         row.innerHTML = `
-          <div>
-            <div class="modal-select-title">${escapeHtml(s.title)}</div>
+          <div class="save-row-info">
+            <div class="modal-select-title save-title-text">${escapeHtml(s.title)}</div>
             <div class="modal-select-sub">${s.message_count || 0} messages${s.last_message ? " • " + escapeHtml(s.last_message) : ""}</div>
           </div>
-          <button class="sys-action-btn btn-del-save" title="Delete Save">Delete</button>
+          <div class="save-row-actions">
+            <button class="sys-action-btn btn-rename-save" title="Rename Chat">Rename</button>
+            <button class="sys-action-btn btn-del-save" title="Delete Save">Delete</button>
+          </div>
         `;
 
         row.addEventListener("click", (e) => {
-          if (e.target.closest(".btn-del-save")) return;
+          if (e.target.closest(".save-row-actions") || e.target.closest(".save-rename-input")) return;
           savesModal.classList.remove("open");
           openChatSession(s.id, item, persona);
+        });
+
+        row.querySelector(".btn-rename-save").addEventListener("click", (e) => {
+          e.stopPropagation();
+          const titleEl = row.querySelector(".save-title-text");
+          if (row.querySelector(".save-rename-input")) return;
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.className = "save-rename-input";
+          input.value = s.title;
+          titleEl.replaceWith(input);
+          input.focus();
+          input.select();
+
+          const commitRename = async () => {
+            const nextTitle = input.value.trim();
+            if (nextTitle && nextTitle !== s.title) {
+              await fetch(`/api/v1/conversations/${encodeURIComponent(s.id)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ title: nextTitle }),
+              });
+            }
+            openSavesModal(item, persona);
+          };
+
+          input.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              commitRename();
+            } else if (ev.key === "Escape") {
+              ev.stopPropagation();
+              openSavesModal(item, persona);
+            }
+          });
+          input.addEventListener("blur", commitRename);
         });
 
         row.querySelector(".btn-del-save").addEventListener("click", async (e) => {
@@ -1220,6 +1293,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const persona = chatState.selectedPersona;
     if (!item || !persona) return;
 
+    const existingCount = savesModalList.querySelectorAll(".modal-select-row").length;
     const isWorld = item.kind === "world";
     const res = await fetch("/api/v1/conversations", {
       method: "POST",
@@ -1229,7 +1303,7 @@ document.addEventListener("DOMContentLoaded", () => {
         character_id: isWorld ? null : item.id,
         world_id: isWorld ? item.id : null,
         user_persona_id: persona.id,
-        title: `${item.title} — ${new Date().toLocaleDateString()}`,
+        title: `Session ${existingCount + 1}`,
       }),
     });
 
@@ -1296,7 +1370,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const body = document.createElement("div");
     body.className = "chat-msg-body";
-    body.textContent = text;
+    body.innerHTML = formatRoleplayText(text);
 
     el.appendChild(label);
     el.appendChild(body);
@@ -1366,11 +1440,11 @@ document.addEventListener("DOMContentLoaded", () => {
           const data = JSON.parse(payloadStr);
           if (data.error) {
             rawText += `\n[Error: ${data.error}]`;
-            body.textContent = rawText;
+            body.innerHTML = formatRoleplayText(rawText);
           } else if (data.token) {
             rawText += data.token;
             tokenCount += 1;
-            body.textContent = rawText;
+            body.innerHTML = formatRoleplayText(rawText);
             body.appendChild(cursor);
             scrollChatBottom();
           }
@@ -1435,7 +1509,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Utility
+  // Utility: Format *actions* and [lore brackets] safely after HTML escaping
+  function formatRoleplayText(str) {
+    if (!str) return "";
+    let safe = escapeHtml(str);
+    safe = safe.replace(/\[([^\[\]\n]+)\]/g, '<span class="msg-lore">[$1]</span>');
+    safe = safe.replace(/\*([^\*\n]+)\*/g, '<span class="msg-action">$1</span>');
+    return safe;
+  }
+
   function escapeHtml(str) {
     if (!str) return "";
     return String(str)

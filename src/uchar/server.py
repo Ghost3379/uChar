@@ -128,6 +128,10 @@ class AnchorActionRequest(BaseModel):
     is_pinned: bool = True
 
 
+class RenameConversationRequest(BaseModel):
+    title: str
+
+
 class StoreImportRequest(BaseModel):
     full_path: str
     max_res_url: str
@@ -373,6 +377,19 @@ def get_conversation(conv_id: str):
     }
 
 
+@app.patch("/api/v1/conversations/{conv_id}")
+def rename_conversation(conv_id: str, req: RenameConversationRequest):
+    new_title = req.title.strip()
+    if not new_title:
+        raise HTTPException(status_code=400, detail="Title cannot be empty.")
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE conversations SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (new_title, conv_id),
+        )
+    return {"status": "renamed", "id": conv_id, "title": new_title}
+
+
 @app.delete("/api/v1/conversations/{conv_id}")
 def delete_conversation(conv_id: str):
     with get_db() as conn:
@@ -417,17 +434,24 @@ def chat_stream(req: ChatStreamRequest):
     # Assemble context (message is already saved in Tier 2, so don't duplicate it)
     ctx = assembler.assemble(req.conversation_id, new_user_message=None)
 
-    # Inject active player persona into system prompt if present
+    # Inject active player persona and formatting rules into system prompt
     prompt_text = ctx.prompt_text
+    extra_directives = (
+        "\n\n[Formatting Rules]\n"
+        "Use *asterisks* for physical actions, expressions, and scene narration. "
+        "Use normal plain text for spoken dialogue. "
+        "Treat [square brackets] from the user as in-universe lore changes, scene shifts, or canon updates to follow immediately."
+    )
     if player_name and player_name != "User":
-        persona_note = f"\n\n[User Persona]\nYou are interacting with {player_name}."
+        extra_directives += f"\n\n[User Persona]\nYou are interacting with {player_name}."
         if player_bio:
-            persona_note += f" {player_bio}"
-        prompt_text = prompt_text.replace(
-            "<|eot_id|><|start_header_id|>user<|end_header_id|>",
-            f"{persona_note}<|eot_id|><|start_header_id|>user<|end_header_id|>",
-            1,
-        )
+            extra_directives += f" {player_bio}"
+
+    prompt_text = prompt_text.replace(
+        "<|eot_id|><|start_header_id|>user<|end_header_id|>",
+        f"{extra_directives}<|eot_id|><|start_header_id|>user<|end_header_id|>",
+        1,
+    )
 
     def event_stream():
         full_response = []
