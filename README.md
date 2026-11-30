@@ -69,6 +69,15 @@ In the UI, you can slide out the character's **Mind Drawer** at any time to:
 
 ---
 
+## Narrative Modes: 1-on-1 Persona vs. Freeroam World
+
+`uChar` supports two distinct dimensions of interactive storytelling:
+
+* **Mode A: 1-on-1 Persona (e.g. *Judy Alvarez*):** Deep, intimate first-person dialogue with full emotional nuance and personal memory anchors.
+* **Mode B: Freeroam World Sandbox (e.g. *Night City*):** A dynamic third-person Narrator / Game Master describes atmospheric environments, sensory details, and world events. Defined characters live as residents within the world—when you approach or speak with them, their authentic persona, voice rules, and personal memories seamlessly take the stage.
+
+---
+
 ## System Topology: Headless & Universal
 
 `uChar` is strictly **client-server** with zero desktop app bloat. It runs quietly in the background on your GPU host machine and streams anywhere via **Tailscale**.
