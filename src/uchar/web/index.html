@@ -300,6 +300,109 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- 5. IN-GAME CHAT / STORY SCREEN                            -->
+  <!-- ========================================================= -->
+  <div id="chat-screen" class="screen-view">
+    <header class="sub-bar chat-bar">
+      <div class="sub-bar-left">
+        <button id="btn-chat-back" class="sys-action-btn">Back</button>
+        <img id="chat-header-avatar" src="" alt="" class="chat-header-avatar hidden">
+        <div class="chat-header-meta">
+          <div id="chat-header-title" class="chat-header-title">Character</div>
+          <div id="chat-header-sub" class="chat-header-sub">Playing as Player</div>
+        </div>
+      </div>
+
+      <div class="chat-bar-right">
+        <span id="chat-speed-stat" class="chat-speed-stat"></span>
+        <button id="btn-open-drawer" class="sys-action-btn">Mind Drawer</button>
+      </div>
+    </header>
+
+    <main id="chat-messages-scroll" class="chat-messages-scroll">
+      <div id="chat-messages-list" class="chat-messages-list"></div>
+    </main>
+
+    <footer class="chat-input-bar">
+      <div class="chat-input-inner">
+        <textarea
+          id="chat-textarea"
+          class="chat-textarea"
+          rows="1"
+          placeholder="Write a message..."
+        ></textarea>
+        <button id="btn-chat-send" class="btn-console-primary btn-compact">Send</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- SLIDE-OUT MIND DRAWER                                     -->
+  <!-- ========================================================= -->
+  <aside id="mind-drawer" class="mind-drawer">
+    <div class="drawer-header">
+      <span class="drawer-title">Mind Drawer</span>
+      <button id="btn-close-drawer" class="sys-action-btn">Close</button>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-dtab="drawer-tier1">Core Anchors</button>
+      <button class="drawer-tab" data-dtab="drawer-tier3">Chronicles</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="drawer-tier1" class="drawer-panel active">
+        <div class="setting-sub" style="margin-bottom: 14px;">Permanent facts always injected into context.</div>
+        <form id="form-add-anchor" class="drawer-add-form" onsubmit="return false;">
+          <input type="text" id="input-new-anchor" class="settings-input" placeholder="Add permanent fact...">
+          <button type="submit" class="btn-console-primary btn-compact">Pin</button>
+        </form>
+        <div id="drawer-anchors-list" class="drawer-list"></div>
+      </div>
+
+      <div id="drawer-tier3" class="drawer-panel">
+        <div class="setting-sub" style="margin-bottom: 14px;">Consolidated long-term chapter summaries.</div>
+        <div id="drawer-episodes-list" class="drawer-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: WHO IS PLAYING? (PERSONA SELECT)                   -->
+  <!-- ========================================================= -->
+  <div id="persona-modal" class="modal-overlay">
+    <div class="modal-box modal-narrow">
+      <div class="modal-narrow-body">
+        <div class="detail-type" style="margin-bottom: 6px;">PLAYER SELECT</div>
+        <h2 class="modal-title" style="margin-bottom: 6px;">Who is playing?</h2>
+        <p class="setting-sub" style="margin-bottom: 20px;">Choose your persona for this session.</p>
+        <div id="persona-modal-list" class="modal-select-list"></div>
+        <div class="modal-actions" style="margin-top: 24px;">
+          <button id="btn-persona-modal-cancel" class="sys-action-btn">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: SELECT SAVE / STORYLINE                            -->
+  <!-- ========================================================= -->
+  <div id="saves-modal" class="modal-overlay">
+    <div class="modal-box modal-narrow">
+      <div class="modal-narrow-body">
+        <div class="detail-type" style="margin-bottom: 6px;">STORY SAVES</div>
+        <h2 id="saves-modal-title" class="modal-title" style="margin-bottom: 6px;">Character</h2>
+        <p id="saves-modal-sub" class="setting-sub" style="margin-bottom: 20px;">Continue an existing chat or start a new one.</p>
+        <div id="saves-modal-list" class="modal-select-list"></div>
+        <div class="modal-actions" style="margin-top: 24px;">
+          <button id="btn-new-story-save" class="btn-console-primary btn-compact">New Chat</button>
+          <button id="btn-saves-modal-back" class="sys-action-btn">Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- STORE CARD DETAIL MODAL                                   -->
   <!-- ========================================================= -->
   <div id="store-modal" class="modal-overlay">

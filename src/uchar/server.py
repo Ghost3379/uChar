@@ -328,22 +328,40 @@ def get_conversation(conv_id: str):
     }
 
 
+@app.delete("/api/v1/conversations/{conv_id}")
+def delete_conversation(conv_id: str):
+    with get_db() as conn:
+        conn.execute("DELETE FROM conversations WHERE id = ?;", (conv_id,))
+    return {"status": "deleted", "id": conv_id}
+
+
 @app.post("/api/v1/chat/stream")
 def chat_stream(req: ChatStreamRequest):
     player_name = "User"
+    player_bio = ""
+    char_name = "Character"
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT u.name FROM conversations c
+            SELECT u.name as player_name, u.bio as player_bio, ch.name as char_name, c.mode
+            FROM conversations c
             LEFT JOIN user_personas u ON c.user_persona_id = u.id
+            LEFT JOIN characters ch ON c.character_id = ch.id
             WHERE c.id = ?;
             """,
             (req.conversation_id,),
         )
         row = cursor.fetchone()
-        if row and row["name"]:
-            player_name = row["name"]
+        if row:
+            if row["player_name"]:
+                player_name = row["player_name"]
+            if row["player_bio"]:
+                player_bio = row["player_bio"]
+            if row["char_name"]:
+                char_name = row["char_name"]
+            elif row["mode"] == "world":
+                char_name = "Narrator"
 
         conn.execute(
             "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
@@ -351,13 +369,26 @@ def chat_stream(req: ChatStreamRequest):
         )
         conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-    ctx = assembler.assemble(req.conversation_id, new_user_message=req.message)
+    # Assemble context (message is already saved in Tier 2, so don't duplicate it)
+    ctx = assembler.assemble(req.conversation_id, new_user_message=None)
+
+    # Inject active player persona into system prompt if present
+    prompt_text = ctx.prompt_text
+    if player_name and player_name != "User":
+        persona_note = f"\n\n[User Persona]\nYou are interacting with {player_name}."
+        if player_bio:
+            persona_note += f" {player_bio}"
+        prompt_text = prompt_text.replace(
+            "<|eot_id|><|start_header_id|>user<|end_header_id|>",
+            f"{persona_note}<|eot_id|><|start_header_id|>user<|end_header_id|>",
+            1,
+        )
 
     def event_stream():
         full_response = []
         try:
             for chunk in engine.stream_generate(
-                ctx.prompt_text,
+                prompt_text,
                 temperature=req.temperature,
                 max_tokens=req.max_tokens,
             ):
@@ -368,12 +399,12 @@ def chat_stream(req: ChatStreamRequest):
             bot_text = "".join(full_response).strip()
             with get_db() as conn:
                 conn.execute(
-                    "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'character', 'Character', ?);",
-                    (req.conversation_id, bot_text),
+                    "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'character', ?, ?);",
+                    (req.conversation_id, char_name, bot_text),
                 )
                 conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-            yield f"data: {json.dumps({'done': True})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'speaker': char_name})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 

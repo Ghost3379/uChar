@@ -11,6 +11,39 @@ document.addEventListener("DOMContentLoaded", () => {
   const dashboardScreen = document.getElementById("dashboard-screen");
   const settingsScreen = document.getElementById("settings-screen");
   const storeScreen = document.getElementById("store-screen");
+  const chatScreen = document.getElementById("chat-screen");
+
+  // Chat & Launch Modal elements
+  const personaModal = document.getElementById("persona-modal");
+  const personaModalList = document.getElementById("persona-modal-list");
+  const btnPersonaModalCancel = document.getElementById("btn-persona-modal-cancel");
+
+  const savesModal = document.getElementById("saves-modal");
+  const savesModalTitle = document.getElementById("saves-modal-title");
+  const savesModalSub = document.getElementById("saves-modal-sub");
+  const savesModalList = document.getElementById("saves-modal-list");
+  const btnNewStorySave = document.getElementById("btn-new-story-save");
+  const btnSavesModalBack = document.getElementById("btn-saves-modal-back");
+
+  const btnChatBack = document.getElementById("btn-chat-back");
+  const chatHeaderAvatar = document.getElementById("chat-header-avatar");
+  const chatHeaderTitle = document.getElementById("chat-header-title");
+  const chatHeaderSub = document.getElementById("chat-header-sub");
+  const chatSpeedStat = document.getElementById("chat-speed-stat");
+  const btnOpenDrawer = document.getElementById("btn-open-drawer");
+  const chatMessagesScroll = document.getElementById("chat-messages-scroll");
+  const chatMessagesList = document.getElementById("chat-messages-list");
+  const chatTextarea = document.getElementById("chat-textarea");
+  const btnChatSend = document.getElementById("btn-chat-send");
+
+  const mindDrawer = document.getElementById("mind-drawer");
+  const btnCloseDrawer = document.getElementById("btn-close-drawer");
+  const drawerTabs = document.querySelectorAll(".drawer-tab");
+  const drawerPanels = document.querySelectorAll(".drawer-panel");
+  const formAddAnchor = document.getElementById("form-add-anchor");
+  const inputNewAnchor = document.getElementById("input-new-anchor");
+  const drawerAnchorsList = document.getElementById("drawer-anchors-list");
+  const drawerEpisodesList = document.getElementById("drawer-episodes-list");
 
   // Lock screen elements
   const passkeyInput = document.getElementById("passkey-input");
@@ -107,6 +140,15 @@ document.addEventListener("DOMContentLoaded", () => {
     loadedOnce: false,
   };
 
+  let chatState = {
+    launchingItem: null,
+    selectedPersona: null,
+    conversationId: null,
+    characterName: "",
+    playerName: "Player",
+    isStreaming: false,
+  };
+
   // Initialize subsystems
   initClock();
   initAppearance();
@@ -115,6 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initLockScreen();
   initKeyboardControls();
   initStoreControls();
+  initChatAndLaunchFlow();
 
   // =========================================================================
   // 1. Clock
@@ -351,7 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showScreen(target) {
-    [lockScreen, dashboardScreen, settingsScreen, storeScreen].forEach((s) => s.classList.remove("active"));
+    [lockScreen, dashboardScreen, settingsScreen, storeScreen, chatScreen].forEach((s) => s.classList.remove("active"));
     target.classList.add("active");
   }
 
@@ -551,7 +594,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (item.kind === "discover") {
       showStore();
     } else {
-      detailDesc.textContent = `Ready to launch ${item.title}. Persona select & chat session view coming next.`;
+      startLaunchFlow(item);
     }
   }
 
@@ -731,6 +774,28 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("keydown", (e) => {
       if (storeModal.classList.contains("open")) {
         if (e.key === "Escape") closeStoreModal();
+        return;
+      }
+
+      if (personaModal.classList.contains("open")) {
+        if (e.key === "Escape") personaModal.classList.remove("open");
+        return;
+      }
+
+      if (savesModal.classList.contains("open")) {
+        if (e.key === "Escape") savesModal.classList.remove("open");
+        return;
+      }
+
+      if (mindDrawer.classList.contains("open")) {
+        if (e.key === "Escape") mindDrawer.classList.remove("open");
+        return;
+      }
+
+      if (chatScreen.classList.contains("active")) {
+        if (e.key === "Escape" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+          showDashboard(true);
+        }
         return;
       }
 
@@ -963,6 +1028,379 @@ document.addEventListener("DOMContentLoaded", () => {
       modalImportStatus.textContent = "Network error during download.";
       btnModalImport.disabled = false;
       btnModalImport.textContent = "Retry";
+    }
+  }
+
+  // =========================================================================
+  // 9. Launch Flow (Persona Select -> Saves -> In-Game AI Chat & Mind Drawer)
+  // =========================================================================
+  function initChatAndLaunchFlow() {
+    btnPersonaModalCancel.addEventListener("click", () => personaModal.classList.remove("open"));
+    personaModal.addEventListener("click", (e) => {
+      if (e.target === personaModal) personaModal.classList.remove("open");
+    });
+
+    btnSavesModalBack.addEventListener("click", () => {
+      savesModal.classList.remove("open");
+      personaModal.classList.add("open");
+    });
+    savesModal.addEventListener("click", (e) => {
+      if (e.target === savesModal) savesModal.classList.remove("open");
+    });
+
+    btnNewStorySave.addEventListener("click", createAndOpenConversation);
+
+    btnChatBack.addEventListener("click", () => {
+      mindDrawer.classList.remove("open");
+      showDashboard(true);
+    });
+
+    btnOpenDrawer.addEventListener("click", () => mindDrawer.classList.add("open"));
+    btnCloseDrawer.addEventListener("click", () => mindDrawer.classList.remove("open"));
+
+    drawerTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        drawerTabs.forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        const target = tab.dataset.dtab;
+        drawerPanels.forEach((p) => p.classList.toggle("active", p.id === target));
+      });
+    });
+
+    formAddAnchor.addEventListener("submit", async () => {
+      const fact = inputNewAnchor.value.trim();
+      if (!fact || !chatState.conversationId) return;
+
+      const res = await fetch("/api/v1/memory/anchor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation_id: chatState.conversationId,
+          fact,
+          is_pinned: true,
+        }),
+      });
+      if (res.ok) {
+        inputNewAnchor.value = "";
+        refreshMindDrawer();
+      }
+    });
+
+    btnChatSend.addEventListener("click", sendChatMessage);
+    chatTextarea.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+    chatTextarea.addEventListener("input", () => {
+      chatTextarea.style.height = "auto";
+      chatTextarea.style.height = `${Math.min(chatTextarea.scrollHeight, 160)}px`;
+    });
+  }
+
+  async function startLaunchFlow(item) {
+    chatState.launchingItem = item;
+    personaModalList.innerHTML = `<div class="setting-sub">Loading personas...</div>`;
+    personaModal.classList.add("open");
+
+    try {
+      const res = await fetch("/api/v1/user-personas");
+      let personas = res.ok ? await res.json() : [];
+      if (personas.length === 0) {
+        personas = [{ id: null, name: "Player", bio: "Default profile" }];
+      }
+
+      personaModalList.innerHTML = "";
+      personas.forEach((p) => {
+        const row = document.createElement("div");
+        row.className = "modal-select-row";
+        row.innerHTML = `
+          <div>
+            <div class="modal-select-title">${escapeHtml(p.name)}</div>
+            <div class="modal-select-sub">${escapeHtml(p.bio || "")}</div>
+          </div>
+          <span class="setting-sub">Select</span>
+        `;
+        row.addEventListener("click", () => {
+          chatState.selectedPersona = p;
+          personaModal.classList.remove("open");
+          openSavesModal(item, p);
+        });
+        personaModalList.appendChild(row);
+      });
+    } catch (err) {
+      personaModalList.innerHTML = `<div class="setting-sub">Failed to load personas.</div>`;
+    }
+  }
+
+  async function openSavesModal(item, persona) {
+    savesModalTitle.textContent = item.title;
+    savesModalSub.textContent = `Playing as ${persona.name} — resume a chat or start fresh.`;
+    savesModalList.innerHTML = `<div class="setting-sub">Loading saves...</div>`;
+    savesModal.classList.add("open");
+
+    const param = item.kind === "world"
+      ? `world_id=${encodeURIComponent(item.id)}`
+      : `character_id=${encodeURIComponent(item.id)}`;
+
+    try {
+      const res = await fetch(`/api/v1/conversations?${param}`);
+      const saves = res.ok ? await res.json() : [];
+      savesModalList.innerHTML = "";
+
+      if (saves.length === 0) {
+        savesModalList.innerHTML = `<div class="setting-sub">No existing chats yet. Click "New Chat" to begin.</div>`;
+        return;
+      }
+
+      saves.forEach((s) => {
+        const row = document.createElement("div");
+        row.className = "modal-select-row";
+        row.innerHTML = `
+          <div>
+            <div class="modal-select-title">${escapeHtml(s.title)}</div>
+            <div class="modal-select-sub">${s.message_count || 0} messages${s.last_message ? " • " + escapeHtml(s.last_message) : ""}</div>
+          </div>
+          <button class="sys-action-btn btn-del-save" title="Delete Save">Delete</button>
+        `;
+
+        row.addEventListener("click", (e) => {
+          if (e.target.closest(".btn-del-save")) return;
+          savesModal.classList.remove("open");
+          openChatSession(s.id, item, persona);
+        });
+
+        row.querySelector(".btn-del-save").addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/v1/conversations/${encodeURIComponent(s.id)}`, { method: "DELETE" });
+          openSavesModal(item, persona);
+        });
+
+        savesModalList.appendChild(row);
+      });
+    } catch (err) {
+      savesModalList.innerHTML = `<div class="setting-sub">Failed to load saves.</div>`;
+    }
+  }
+
+  async function createAndOpenConversation() {
+    const item = chatState.launchingItem;
+    const persona = chatState.selectedPersona;
+    if (!item || !persona) return;
+
+    const isWorld = item.kind === "world";
+    const res = await fetch("/api/v1/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: item.kind,
+        character_id: isWorld ? null : item.id,
+        world_id: isWorld ? item.id : null,
+        user_persona_id: persona.id,
+        title: `${item.title} — ${new Date().toLocaleDateString()}`,
+      }),
+    });
+
+    if (res.ok) {
+      const created = await res.json();
+      savesModal.classList.remove("open");
+      openChatSession(created.id, item, persona);
+    }
+  }
+
+  async function openChatSession(conversationId, item, persona) {
+    triggerWaveSurge(1.25, 1);
+    chatState.conversationId = conversationId;
+    chatState.characterName = item.title;
+    chatState.playerName = persona.name || "Player";
+    chatState.isStreaming = false;
+
+    chatHeaderTitle.textContent = item.title;
+    chatHeaderSub.textContent = `Playing as ${chatState.playerName}`;
+    chatSpeedStat.textContent = "";
+
+    if (item.cover) {
+      chatHeaderAvatar.src = item.cover;
+      chatHeaderAvatar.classList.remove("hidden");
+    } else {
+      chatHeaderAvatar.classList.add("hidden");
+    }
+
+    showScreen(chatScreen);
+    chatMessagesList.innerHTML = `<div class="chat-empty-state">Loading conversation...</div>`;
+
+    const res = await fetch(`/api/v1/conversations/${encodeURIComponent(conversationId)}`);
+    if (!res.ok) {
+      chatMessagesList.innerHTML = `<div class="chat-empty-state">Failed to load conversation.</div>`;
+      return;
+    }
+
+    const data = await res.json();
+    renderChatMessages(data.messages || []);
+    renderMindDrawerData(data.drawer || {});
+    chatTextarea.focus();
+  }
+
+  function renderChatMessages(messages) {
+    chatMessagesList.innerHTML = "";
+    if (messages.length === 0) {
+      chatMessagesList.innerHTML = `<div class="chat-empty-state">Session ready. Send a message below to begin.</div>`;
+      return;
+    }
+    messages.forEach((m) => appendChatBubble(m.sender, m.speaker_name, m.content));
+    scrollChatBottom();
+  }
+
+  function appendChatBubble(sender, speaker, text) {
+    const empty = chatMessagesList.querySelector(".chat-empty-state");
+    if (empty) empty.remove();
+
+    const el = document.createElement("div");
+    el.className = `chat-msg ${sender === "user" ? "user" : "character"}`;
+
+    const label = document.createElement("div");
+    label.className = "chat-msg-speaker";
+    label.textContent = speaker || (sender === "user" ? chatState.playerName : chatState.characterName);
+
+    const body = document.createElement("div");
+    body.className = "chat-msg-body";
+    body.textContent = text;
+
+    el.appendChild(label);
+    el.appendChild(body);
+    chatMessagesList.appendChild(el);
+    return { el, body };
+  }
+
+  function scrollChatBottom() {
+    chatMessagesScroll.scrollTop = chatMessagesScroll.scrollHeight;
+  }
+
+  async function sendChatMessage() {
+    if (chatState.isStreaming || !chatState.conversationId) return;
+    const text = chatTextarea.value.trim();
+    if (!text) return;
+
+    chatTextarea.value = "";
+    chatTextarea.style.height = "auto";
+    chatState.isStreaming = true;
+    btnChatSend.disabled = true;
+
+    appendChatBubble("user", chatState.playerName, text);
+    scrollChatBottom();
+
+    const { body } = appendChatBubble("character", chatState.characterName, "");
+    const cursor = document.createElement("span");
+    cursor.className = "chat-cursor";
+    body.appendChild(cursor);
+    scrollChatBottom();
+
+    const temperature = parseFloat(localStorage.getItem("uchar_temperature") || "0.85");
+    const maxTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "512", 10);
+
+    const startTime = performance.now();
+    let tokenCount = 0;
+    let rawText = "";
+
+    try {
+      const response = await fetch("/api/v1/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          conversation_id: chatState.conversationId,
+          message: text,
+          temperature,
+          max_tokens: maxTokens,
+        }),
+      });
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop();
+
+        for (const part of parts) {
+          if (!part.startsWith("data: ")) continue;
+          const payloadStr = part.slice(6).trim();
+          if (!payloadStr) continue;
+
+          const data = JSON.parse(payloadStr);
+          if (data.error) {
+            rawText += `\n[Error: ${data.error}]`;
+            body.textContent = rawText;
+          } else if (data.token) {
+            rawText += data.token;
+            tokenCount += 1;
+            body.textContent = rawText;
+            body.appendChild(cursor);
+            scrollChatBottom();
+          }
+        }
+      }
+
+      const elapsedSec = (performance.now() - startTime) / 1000;
+      if (tokenCount > 0 && elapsedSec > 0) {
+        chatSpeedStat.textContent = `${(tokenCount / elapsedSec).toFixed(1)} tok/s`;
+      }
+    } catch (err) {
+      body.textContent = `${rawText}\n[Connection error — ensure RTX 4070 inference server is running on port 8080]`;
+    } finally {
+      cursor.remove();
+      chatState.isStreaming = false;
+      btnChatSend.disabled = false;
+      chatTextarea.focus();
+    }
+  }
+
+  async function refreshMindDrawer() {
+    if (!chatState.conversationId) return;
+    const res = await fetch(`/api/v1/conversations/${encodeURIComponent(chatState.conversationId)}`);
+    if (res.ok) {
+      const data = await res.json();
+      renderMindDrawerData(data.drawer || {});
+    }
+  }
+
+  function renderMindDrawerData(drawer) {
+    drawerAnchorsList.innerHTML = "";
+    const anchors = drawer.tier1_anchors || [];
+    if (anchors.length === 0) {
+      drawerAnchorsList.innerHTML = `<div class="setting-sub">No pinned anchors yet.</div>`;
+    } else {
+      anchors.forEach((a) => {
+        const item = document.createElement("div");
+        item.className = "drawer-item";
+        item.innerHTML = `
+          <div class="drawer-item-text">${escapeHtml(a.fact)}</div>
+          <button class="sys-action-btn btn-del-anchor" style="padding: 4px 10px; font-size: 11px;">Delete</button>
+        `;
+        item.querySelector(".btn-del-anchor").addEventListener("click", async () => {
+          await fetch(`/api/v1/memory/anchor/${a.id}`, { method: "DELETE" });
+          refreshMindDrawer();
+        });
+        drawerAnchorsList.appendChild(item);
+      });
+    }
+
+    drawerEpisodesList.innerHTML = "";
+    const episodes = drawer.tier3_episodes || [];
+    if (episodes.length === 0) {
+      drawerEpisodesList.innerHTML = `<div class="setting-sub">No consolidated chapters yet.</div>`;
+    } else {
+      episodes.forEach((ep) => {
+        const item = document.createElement("div");
+        item.className = "drawer-item";
+        item.innerHTML = `<div class="drawer-item-text"><strong>Chapter ${ep.chapter_index}:</strong> ${escapeHtml(ep.summary)}</div>`;
+        drawerEpisodesList.appendChild(item);
+      });
     }
   }
 
