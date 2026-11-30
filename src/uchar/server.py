@@ -248,9 +248,54 @@ def set_default_user_persona(persona_id: str):
 
 @app.delete("/api/v1/user-personas/{persona_id}")
 def delete_user_persona(persona_id: str):
+    avatar_path = None
     with get_db() as conn:
+        row = conn.execute("SELECT avatar_path FROM user_personas WHERE id = ?;", (persona_id,)).fetchone()
+        if row:
+            avatar_path = row["avatar_path"]
         conn.execute("DELETE FROM user_personas WHERE id = ?;", (persona_id,))
+
+    if avatar_path and avatar_path.startswith("/avatars/"):
+        target_file = (AVATARS_DIR / Path(avatar_path).name).resolve()
+        if target_file.parent == AVATARS_DIR.resolve() and target_file.exists():
+            target_file.unlink(missing_ok=True)
+
     return {"status": "deleted", "id": persona_id}
+
+
+@app.post("/api/v1/user-personas/{persona_id}/avatar")
+async def upload_persona_avatar(persona_id: str, request: Request):
+    """Upload a profile picture (PNG/JPG/WebP) for a user persona."""
+    img_bytes = await request.body()
+    if not img_bytes:
+        raise HTTPException(status_code=400, detail="Empty image upload.")
+
+    content_type = (request.headers.get("content-type") or "").lower()
+    ext = ".png"
+    if "jpeg" in content_type or "jpg" in content_type:
+        ext = ".jpg"
+    elif "webp" in content_type:
+        ext = ".webp"
+
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "_", persona_id)
+    filename = f"persona_{safe_id}_{uuid.uuid4().hex[:6]}{ext}"
+    avatar_file = AVATARS_DIR / filename
+    avatar_file.write_bytes(img_bytes)
+    new_path = f"/avatars/{filename}"
+
+    old_path = None
+    with get_db() as conn:
+        row = conn.execute("SELECT avatar_path FROM user_personas WHERE id = ?;", (persona_id,)).fetchone()
+        if row:
+            old_path = row["avatar_path"]
+        conn.execute("UPDATE user_personas SET avatar_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_path, persona_id))
+
+    if old_path and old_path.startswith("/avatars/"):
+        old_file = (AVATARS_DIR / Path(old_path).name).resolve()
+        if old_file.parent == AVATARS_DIR.resolve() and old_file.exists():
+            old_file.unlink(missing_ok=True)
+
+    return {"status": "ok", "avatar_path": new_path}
 
 
 # --- Conversations ---

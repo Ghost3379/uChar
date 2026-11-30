@@ -736,16 +736,43 @@ document.addEventListener("DOMContentLoaded", () => {
       personas.forEach((p) => {
         const row = document.createElement("div");
         row.className = `persona-row ${p.is_default ? "is-default" : ""}`;
+        const avatarHtml = p.avatar_path
+          ? `<img src="${escapeHtml(p.avatar_path)}" alt="${escapeHtml(p.name)}">`
+          : escapeHtml(p.name.slice(0, 2).toUpperCase());
+
         row.innerHTML = `
-          <div>
-            <div class="persona-row-name">${escapeHtml(p.name)}${p.is_default ? " — Default" : ""}</div>
-            <div class="persona-row-bio">${escapeHtml(p.bio || "")}</div>
+          <div class="persona-row-left">
+            <div class="persona-avatar clickable" title="Change Photo">${avatarHtml}</div>
+            <div style="min-width: 0; flex: 1;">
+              <div class="persona-row-name">${escapeHtml(p.name)}${p.is_default ? " — Default" : ""}</div>
+              <div class="persona-row-bio">${escapeHtml(p.bio || "")}</div>
+            </div>
           </div>
           <div class="persona-row-actions">
+            <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden persona-photo-input">
+            <button class="sys-action-btn btn-persona-photo">Photo</button>
             ${!p.is_default ? `<button class="sys-action-btn btn-set-def">Set Default</button>` : ""}
             <button class="sys-action-btn btn-del-persona">Delete</button>
           </div>
         `;
+
+        const fileInput = row.querySelector(".persona-photo-input");
+        const triggerUpload = () => fileInput.click();
+        row.querySelector(".persona-avatar").addEventListener("click", triggerUpload);
+        row.querySelector(".btn-persona-photo").addEventListener("click", triggerUpload);
+
+        fileInput.addEventListener("change", async () => {
+          const file = fileInput.files[0];
+          if (!file) return;
+          const upRes = await fetch(`/api/v1/user-personas/${encodeURIComponent(p.id)}/avatar`, {
+            method: "POST",
+            headers: { "Content-Type": file.type || "image/png" },
+            body: file,
+          });
+          if (upRes.ok) {
+            loadSettingsPersonas();
+          }
+        });
 
         const defBtn = row.querySelector(".btn-set-def");
         if (defBtn) {
@@ -1115,12 +1142,16 @@ document.addEventListener("DOMContentLoaded", () => {
       personas.forEach((p) => {
         const row = document.createElement("div");
         row.className = "modal-select-row";
+        const avatarHtml = p.avatar_path
+          ? `<img src="${escapeHtml(p.avatar_path)}" alt="${escapeHtml(p.name)}">`
+          : escapeHtml(p.name.slice(0, 2).toUpperCase());
+
         row.innerHTML = `
-          <div>
+          <div class="persona-row-left">
+            <div class="persona-avatar">${avatarHtml}</div>
             <div class="modal-select-title">${escapeHtml(p.name)}</div>
-            <div class="modal-select-sub">${escapeHtml(p.bio || "")}</div>
           </div>
-          <span class="setting-sub">Select</span>
+          <span class="setting-sub">${p.is_default ? "Default" : "Select"}</span>
         `;
         row.addEventListener("click", () => {
           chatState.selectedPersona = p;
