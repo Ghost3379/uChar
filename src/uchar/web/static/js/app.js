@@ -84,12 +84,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const waveState = {
     enabled: true,
     rgb: { r: 56, g: 189, b: 248 },
-    mouseX: 0.5,
-    mouseY: 0.5,
-    targetMouseX: 0.5,
-    targetMouseY: 0.5,
-    impulse: 0,
+    flowBoost: 0,    // Extra right-to-left speed surge
+    ampBoost: 0,     // Extra wave height/turbulence surge on app open/close
+    verticalShift: 0 // Subtle vertical heave on screen transition
   };
+
+  function triggerWaveSurge(intensity = 1.0, direction = 1) {
+    waveState.flowBoost = Math.min(waveState.flowBoost + 6.5 * intensity, 12);
+    waveState.ampBoost = Math.min(waveState.ampBoost + 0.85 * intensity, 1.4);
+    waveState.verticalShift = direction * 28 * intensity;
+  }
 
   let storeState = {
     query: "",
@@ -194,24 +198,24 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // =========================================================================
-  // 3. PS3 XMB Interactive Ribbon Wave Engine
+  // 3. PS3 XMB Ribbon Wave Engine (Right-to-Left Flow + App Transition Surge)
   // =========================================================================
   function initPs3Wave() {
     const canvas = document.getElementById("ps3-wave-canvas");
     const ctx = canvas.getContext("2d");
 
-    // Randomized organic wave parameters on each load
+    // Randomized organic wave ribbons, all flowing smoothly from right to left
     const ribbons = Array.from({ length: 4 }, (_, i) => ({
       baseY: 0.48 + (i - 1.5) * 0.08 + (Math.random() - 0.5) * 0.04,
-      amp1: 36 + Math.random() * 44,
-      amp2: 18 + Math.random() * 26,
-      freq1: 0.0014 + Math.random() * 0.0012,
-      freq2: 0.0028 + Math.random() * 0.0018,
-      speed1: (0.0004 + Math.random() * 0.0005) * (i % 2 === 0 ? 1 : -1),
-      speed2: (0.0007 + Math.random() * 0.0006) * (i % 2 === 0 ? -1 : 1),
+      amp1: 38 + Math.random() * 42,
+      amp2: 18 + Math.random() * 24,
+      freq1: 0.0014 + Math.random() * 0.0011,
+      freq2: 0.0029 + Math.random() * 0.0016,
+      speed1: 0.008 + Math.random() * 0.006,  // Positive = flows right to left
+      speed2: 0.013 + Math.random() * 0.009,
       phase: Math.random() * Math.PI * 2,
-      thickness: 90 + Math.random() * 80,
-      opacity: 0.08 + i * 0.025,
+      thickness: 95 + Math.random() * 75,
+      opacity: 0.08 + i * 0.026,
     }));
 
     function resize() {
@@ -224,11 +228,6 @@ document.addEventListener("DOMContentLoaded", () => {
     resize();
     window.addEventListener("resize", resize);
 
-    window.addEventListener("pointermove", (e) => {
-      waveState.targetMouseX = e.clientX / Math.max(window.innerWidth, 1);
-      waveState.targetMouseY = e.clientY / Math.max(window.innerHeight, 1);
-    });
-
     let time = 0;
 
     function renderFrame() {
@@ -239,30 +238,29 @@ document.addEventListener("DOMContentLoaded", () => {
       const h = window.innerHeight;
       ctx.clearRect(0, 0, w, h);
 
-      // Smoothly interpolate pointer & ribbon navigation impulse
-      waveState.mouseX += (waveState.targetMouseX - waveState.mouseX) * 0.04;
-      waveState.mouseY += (waveState.targetMouseY - waveState.mouseY) * 0.04;
-      waveState.impulse *= 0.94;
-      time += 1 + Math.abs(waveState.impulse) * 2.5;
+      // Smoothly decay heavy app-transition surge back to calm right-to-left drift
+      waveState.flowBoost *= 0.945;
+      waveState.ampBoost *= 0.95;
+      waveState.verticalShift *= 0.93;
+
+      time += 1 + waveState.flowBoost;
 
       const { r, g, b } = waveState.rgb;
       const isLight = document.body.classList.contains("theme-light");
       const alphaScale = isLight ? 1.15 : 1.0;
+      const ampMult = 1 + waveState.ampBoost;
 
       ribbons.forEach((rb, idx) => {
-        const yCenter = h * rb.baseY + (waveState.mouseY - 0.5) * (40 + idx * 14);
-        const step = 18;
+        const yCenter = h * rb.baseY + waveState.verticalShift * (0.65 + idx * 0.25);
+        const step = 16;
 
         ctx.beginPath();
         const topPoints = [];
         for (let x = -step; x <= w + step; x += step) {
-          const normX = x / w;
-          const mouseInfluence = Math.exp(-Math.pow((normX - waveState.mouseX) * 2.6, 2)) * 28 * (waveState.mouseY - 0.5);
           const y =
             yCenter +
-            Math.sin(x * rb.freq1 + time * rb.speed1 + rb.phase + waveState.impulse) * rb.amp1 +
-            Math.cos(x * rb.freq2 + time * rb.speed2 - rb.phase) * rb.amp2 +
-            mouseInfluence;
+            Math.sin(x * rb.freq1 + time * rb.speed1 + rb.phase) * (rb.amp1 * ampMult) +
+            Math.cos(x * rb.freq2 + time * rb.speed2 + rb.phase * 1.4) * (rb.amp2 * ampMult);
           topPoints.push({ x, y });
           if (x === -step) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
@@ -273,12 +271,13 @@ document.addEventListener("DOMContentLoaded", () => {
           const pt = topPoints[i];
           const ribbonWidth =
             rb.thickness +
-            Math.sin(pt.x * 0.002 + time * 0.001 + rb.phase) * 28;
+            Math.sin(pt.x * 0.002 + time * 0.012 + rb.phase) * (28 * ampMult);
           ctx.lineTo(pt.x, pt.y + ribbonWidth);
         }
         ctx.closePath();
 
-        const grad = ctx.createLinearGradient(0, yCenter - rb.amp1, 0, yCenter + rb.thickness + rb.amp1);
+        const maxAmp = rb.amp1 * ampMult;
+        const grad = ctx.createLinearGradient(0, yCenter - maxAmp, 0, yCenter + rb.thickness + maxAmp);
         grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 1.15 * alphaScale).toFixed(3)})`);
         grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 0.45 * alphaScale).toFixed(3)})`);
         grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
@@ -292,7 +291,7 @@ document.addEventListener("DOMContentLoaded", () => {
           if (i === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         });
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 2.1 * alphaScale).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(rb.opacity * 2.15 * alphaScale).toFixed(3)})`;
         ctx.lineWidth = 1.25;
         ctx.stroke();
       });
@@ -331,7 +330,8 @@ document.addEventListener("DOMContentLoaded", () => {
       loginError.textContent = "";
       passkeyInput.value = "";
       sessionStorage.setItem("uchar_unlocked", "true");
-      showDashboard();
+      triggerWaveSurge(1.1, 1);
+      showDashboard(false);
     } else {
       loginError.textContent = "Incorrect passkey.";
       passkeyInput.select();
@@ -343,13 +343,15 @@ document.addEventListener("DOMContentLoaded", () => {
     target.classList.add("active");
   }
 
-  async function showDashboard() {
+  async function showDashboard(isClosingApp = false) {
+    if (isClosingApp) triggerWaveSurge(1.15, -1);
     showScreen(dashboardScreen);
     await loadLibraryRibbon();
   }
 
   function showLockScreen() {
     closeStoreModal();
+    triggerWaveSurge(0.9, -1);
     showScreen(lockScreen);
     loginError.textContent = "";
     passkeyInput.value = "";
@@ -357,11 +359,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showSettings() {
+    triggerWaveSurge(1.2, 1);
     showScreen(settingsScreen);
     loadSettingsPersonas();
   }
 
   function showStore() {
+    triggerWaveSurge(1.2, 1);
     showScreen(storeScreen);
     syncStoreNsfwButton();
     if (!storeState.loadedOnce) {
@@ -502,7 +506,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function selectCardByIndex(index) {
     if (!cardElements[index]) return;
     if (index !== selectedIndex) {
-      waveState.impulse = index > selectedIndex ? 0.65 : -0.65;
+      waveState.flowBoost = Math.min(waveState.flowBoost + 1.4, 5);
     }
     selectedIndex = index;
 
@@ -559,7 +563,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // 6. Settings Screen Logic
   // =========================================================================
   function initSettingsControls() {
-    btnSettingsBack.addEventListener("click", showDashboard);
+    btnSettingsBack.addEventListener("click", () => showDashboard(true));
 
     // Left category tabs
     settingsNavItems.forEach((btn) => {
@@ -719,14 +723,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (settingsScreen.classList.contains("active")) {
         if (e.key === "Escape" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
-          showDashboard();
+          showDashboard(true);
         }
         return;
       }
 
       if (storeScreen.classList.contains("active")) {
         if (e.key === "Escape" && document.activeElement !== storeSearchInput) {
-          showDashboard();
+          showDashboard(true);
         }
         return;
       }
@@ -756,7 +760,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function initStoreControls() {
-    btnStoreBack.addEventListener("click", showDashboard);
+    btnStoreBack.addEventListener("click", () => showDashboard(true));
     syncStoreNsfwButton();
 
     storeSearchForm.addEventListener("submit", () => {
