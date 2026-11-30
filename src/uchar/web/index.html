@@ -144,11 +144,18 @@
             <div class="setting-row-between">
               <div>
                 <div class="setting-label">Ambient Background Wave</div>
-                <div class="setting-sub">Interactive flowing ribbon wave rendered in your accent color.</div>
+                <div class="setting-sub">Flowing ribbon wave rendered in your accent color.</div>
               </div>
               <button id="btn-toggle-wave" class="toggle-switch on" aria-pressed="true">
                 <span class="toggle-knob"></span>
               </button>
+            </div>
+            <div style="margin-top: 18px;">
+              <div class="setting-row-between">
+                <div class="setting-label" style="font-size: 13px; color: var(--text-secondary);">Wave Speed</div>
+                <span id="val-wave-speed" class="setting-value">0.45x</span>
+              </div>
+              <input type="range" id="range-wave-speed" class="settings-range" min="0.1" max="2.5" step="0.05" value="0.45">
             </div>
           </div>
         </section>

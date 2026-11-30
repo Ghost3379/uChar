@@ -35,6 +35,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const accentSwatches = document.querySelectorAll(".accent-swatch");
   const inputCustomAccent = document.getElementById("input-custom-accent");
   const btnToggleWave = document.getElementById("btn-toggle-wave");
+  const rangeWaveSpeed = document.getElementById("range-wave-speed");
+  const valWaveSpeed = document.getElementById("val-wave-speed");
   const btnSettingNsfw = document.getElementById("btn-setting-nsfw");
   const rangeMaxTokens = document.getElementById("range-max-tokens");
   const valMaxTokens = document.getElementById("val-max-tokens");
@@ -83,6 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Wave Engine state
   const waveState = {
     enabled: true,
+    speed: 0.45,
     rgb: { r: 56, g: 189, b: 248 },
     flowBoost: 0,    // Extra right-to-left speed surge
     ampBoost: 0,     // Extra wave height/turbulence surge on app open/close
@@ -150,10 +153,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const savedTheme = localStorage.getItem("uchar_theme") || "dark";
     const savedAccent = localStorage.getItem("uchar_accent") || DEFAULT_ACCENT;
     const savedWave = localStorage.getItem("uchar_wave") !== "false";
+    const savedSpeed = parseFloat(localStorage.getItem("uchar_wave_speed") || "0.45");
 
     applyTheme(savedTheme);
     applyAccentColor(savedAccent);
     applyWaveEnabled(savedWave);
+    applyWaveSpeed(Number.isNaN(savedSpeed) ? 0.45 : savedSpeed);
   }
 
   function applyTheme(theme) {
@@ -195,6 +200,13 @@ document.addEventListener("DOMContentLoaded", () => {
     btnToggleWave.classList.toggle("on", enabled);
     btnToggleWave.setAttribute("aria-pressed", String(enabled));
     localStorage.setItem("uchar_wave", String(enabled));
+  }
+
+  function applyWaveSpeed(speed) {
+    waveState.speed = speed;
+    rangeWaveSpeed.value = String(speed);
+    valWaveSpeed.textContent = `${speed.toFixed(2)}x`;
+    localStorage.setItem("uchar_wave_speed", String(speed));
   }
 
   // =========================================================================
@@ -243,7 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
       waveState.ampBoost *= 0.95;
       waveState.verticalShift *= 0.93;
 
-      time += 1 + waveState.flowBoost;
+      time += (0.55 + waveState.flowBoost) * waveState.speed;
 
       const { r, g, b } = waveState.rgb;
       const isLight = document.body.classList.contains("theme-light");
@@ -587,9 +599,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     inputCustomAccent.addEventListener("input", (e) => applyAccentColor(e.target.value));
 
-    // Wave toggle
+    // Wave toggle & speed slider
     btnToggleWave.addEventListener("click", () => {
       applyWaveEnabled(!waveState.enabled);
+    });
+    rangeWaveSpeed.addEventListener("input", () => {
+      applyWaveSpeed(parseFloat(rangeWaveSpeed.value));
     });
 
     // Global NSFW toggle
