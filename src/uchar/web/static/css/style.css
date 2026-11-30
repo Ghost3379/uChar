@@ -37,8 +37,8 @@
   --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   /* Vertical Poster App Rectangles */
-  --card-width: 235px;
-  --card-height: 330px;
+  --card-width: 265px;
+  --card-height: 375px;
 }
 
 body.theme-light {
@@ -403,7 +403,9 @@ body {
 .console-card.has-cover .card-footer-label {
   position: relative;
   z-index: 2;
-  padding: 0 18px 18px;
+  margin: 0 20px 20px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
   color: #ffffff;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
 }
@@ -432,8 +434,8 @@ body.theme-light .card-badge {
 }
 
 .card-icon {
-  width: 58px;
-  height: 58px;
+  width: 64px;
+  height: 64px;
   color: var(--text-secondary);
   transition: color 0.2s ease, transform 0.2s ease;
 }
@@ -444,12 +446,14 @@ body.theme-light .card-badge {
 }
 
 .card-footer-label {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-card);
 }
 
 /* Item Detail Hub */
