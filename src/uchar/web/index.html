@@ -42,45 +42,210 @@
   <!-- ========================================================= -->
   <div id="dashboard-screen" class="screen-view">
 
-    <!-- Top System Bar -->
-    <header class="sys-bar">
+    <!-- Minimal Top System Strip (click or press ↑ to open PS4 Top Function Area) -->
+    <header class="sys-bar" id="sys-bar" title="System Menu">
       <div class="sys-left">
         <span class="sys-logo">uChar</span>
       </div>
+      <div class="sys-top-hint" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="18 15 12 9 6 15"></polyline>
+        </svg>
+      </div>
       <div class="sys-right">
-        <div class="sys-indicator">
-          <span class="indicator-dot"></span>
+        <div class="sys-indicator" id="sys-engine-pill">
+          <span class="indicator-dot" id="sys-engine-dot"></span>
           <span id="sys-vram-text">RTX 4070</span>
         </div>
-        <div class="sys-clock" id="sys-clock">12:00</div>
-        <button id="btn-lock-system" class="sys-action-btn">Lock</button>
+        <span class="sys-sep"></span>
+        <div class="sys-datetime" id="sys-datetime">
+          <span class="sys-date" id="sys-date">Tue, Dec 1</span>
+          <span class="sys-clock" id="sys-clock">12:00</span>
+        </div>
       </div>
     </header>
 
-    <!-- Main Console Stage -->
-    <main class="console-main">
+    <!-- PS4 Top Function Area (slides smoothly down when pressing ↑ or clicking top bar) -->
+    <section class="ps-top-menu" id="ps-top-menu" aria-hidden="true">
+      <div class="ps-top-menu-inner">
+        <!-- Left: Detailed Live Clock, Date & GPU Status -->
+        <div class="ps-top-clock-block">
+          <div class="ps-top-time" id="sys-menu-time">12:00:00</div>
+          <div class="ps-top-date" id="sys-menu-full-date">Tuesday, December 1, 2026</div>
+          <div class="ps-top-hw">
+            <span class="indicator-dot" id="sys-menu-dot"></span>
+            <span id="sys-menu-hw-meta">RTX 4070 · Online</span>
+          </div>
+        </div>
 
-      <!-- Horizontal App / Character Ribbon -->
-      <div class="carousel-container">
-        <div class="carousel-track" id="card-carousel">
-          <!-- Populated dynamically: Settings, Discover, then user's library cards -->
+        <!-- Right: Big Bold PlayStation Function Icons in one horizontal line -->
+        <div class="ps-top-actions" id="ps-top-actions" role="menubar">
+          <button type="button" class="ps-fn-item" id="btn-menu-github" data-fn="github" role="menuitem">
+            <span class="ps-fn-icon">
+              <svg viewBox="0 0 24 24" width="42" height="42" fill="currentColor">
+                <path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.11.79-.25.79-.56v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.03 11.03 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14v3.18c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
+              </svg>
+            </span>
+            <span class="ps-fn-label">GitHub</span>
+          </button>
+
+          <button type="button" class="ps-fn-item" id="btn-lock-system" data-fn="logout" role="menuitem">
+            <span class="ps-fn-icon">
+              <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+            </span>
+            <span class="ps-fn-label">Log Out</span>
+          </button>
+
+          <button type="button" class="ps-fn-item" id="btn-sys-restart" data-fn="restart" role="menuitem">
+            <span class="ps-fn-icon">
+              <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </span>
+            <span class="ps-fn-label">Restart AI</span>
+          </button>
+
+          <button type="button" class="ps-fn-item danger" id="btn-sys-shutdown" data-fn="shutdown" role="menuitem">
+            <span class="ps-fn-icon">
+              <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+            </span>
+            <span class="ps-fn-label">Power</span>
+          </button>
+        </div>
+
+        <!-- Inline Confirm Strip (replaces icons only when confirming Restart / Power) -->
+        <div class="ps-top-confirm hidden" id="sys-menu-confirm">
+          <div class="ps-submenu-info">
+            <div class="ps-submenu-title" id="sys-confirm-title">Restart AI &amp; Server?</div>
+            <div class="ps-submenu-desc" id="sys-confirm-text">Only uChar services restart — your host PC stays on.</div>
+          </div>
+          <div class="ps-submenu-actions">
+            <button type="button" class="btn-console-primary btn-compact" id="btn-sys-confirm-yes">Confirm</button>
+            <button type="button" class="sys-action-btn" id="btn-sys-confirm-no">Cancel</button>
+          </div>
         </div>
       </div>
 
-      <!-- Focused Item Detail Hub -->
-      <section class="item-detail-hub">
-        <div class="detail-type" id="detail-type">SYSTEM</div>
-        <h1 class="detail-title" id="detail-title">Settings</h1>
-        <p class="detail-description" id="detail-desc">
-          Appearance, NSFW controls, personas, passkey, token limits, and devices.
-        </p>
-        <div class="detail-actions">
-          <button class="btn-console-primary" id="btn-primary-action">Open Settings</button>
-          <button class="btn-console-secondary hidden" id="btn-secondary-action">Remove</button>
+      <!-- Clickable lower return cue -->
+      <button type="button" class="ps-top-return" id="btn-top-menu-close" aria-label="Return to Ribbon">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+    </section>
+
+    <!-- Main Console Stage (supports PS4 vertical dive-down into card details) -->
+    <div class="console-viewport" id="console-viewport">
+      <main class="console-main" id="console-main">
+
+        <!-- Horizontal App / Character Ribbon -->
+        <div class="carousel-container">
+          <div class="carousel-track" id="card-carousel">
+            <!-- Populated dynamically: Settings, Discover, Create, then user's library cards -->
+          </div>
+        </div>
+
+        <!-- Focused Item Detail Hub -->
+        <section class="item-detail-hub">
+          <div class="detail-type" id="detail-type">SYSTEM</div>
+          <h1 class="detail-title" id="detail-title">Settings</h1>
+          <p class="detail-description" id="detail-desc">
+            Appearance, NSFW controls, personas, passkey, token limits, and devices.
+          </p>
+          <div class="detail-actions">
+            <button class="btn-console-primary" id="btn-primary-action">Open Settings</button>
+            <button class="btn-console-secondary hidden" id="btn-secondary-action">Remove</button>
+          </div>
+        </section>
+
+        <!-- PS4-Style Downward Dive Indicator (shown for Characters & Worlds) -->
+        <button type="button" class="dive-down-bar hidden" id="btn-dive-details" aria-label="Open Details">
+          <span class="dive-down-label">Details &amp; Story Saves</span>
+          <svg class="dive-down-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+      </main>
+
+      <!-- ========================================================= -->
+      <!-- PS4 DIVE-DOWN DETAILS DRAWER (slides up over main stage)  -->
+      <!-- ========================================================= -->
+      <section class="ps-details-sheet" id="ps-details-sheet" aria-hidden="true">
+        <!-- Minimal floating upward chevron to glide back to the ribbon -->
+        <button type="button" class="ps-details-return-strip" id="btn-dive-up" aria-label="Back to Ribbon">
+          <svg class="dive-up-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="18 15 12 9 6 15"></polyline>
+          </svg>
+        </button>
+
+        <div class="ps-details-inner" id="ps-details-scroll">
+          <!-- Hero Header inside Details -->
+          <div class="ps-details-hero">
+            <img id="details-hero-poster" src="" alt="" class="ps-details-poster hidden">
+            <div class="ps-details-hero-meta">
+              <div class="detail-type" id="details-hero-type">CHARACTER PERSONA</div>
+              <h2 class="ps-details-title" id="details-hero-title">Character Name</h2>
+              <div class="ps-details-stats" id="details-hero-stats"></div>
+              <div class="detail-actions" style="margin-top: 16px;">
+                <button class="btn-console-primary" id="btn-details-launch">Launch</button>
+                <button class="btn-console-secondary" id="btn-details-new-save">New Storyline</button>
+                <button class="btn-console-secondary" id="btn-details-remove">Remove</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- PS4-Style 2-Column Activity & Lore Grid -->
+          <div class="ps-details-grid">
+            <!-- Left Column: Story Saves & Activity -->
+            <div class="ps-details-col">
+              <div class="ps-section-heading">
+                <span>Story Saves</span>
+                <span class="ps-section-count" id="details-saves-count">0</span>
+              </div>
+              <div class="ps-saves-grid" id="details-saves-grid">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Right Column: Overview, Personality / Rules, Opening Scene -->
+            <div class="ps-details-col">
+              <div class="ps-section-heading">
+                <span id="details-overview-heading">Overview &amp; Lore</span>
+              </div>
+
+              <div class="ps-info-card">
+                <div class="ps-info-label" id="details-prompt-label">Core Persona &amp; Backstory</div>
+                <p class="ps-info-text" id="details-prompt-text"></p>
+              </div>
+
+              <div class="ps-info-card" id="details-traits-card">
+                <div class="ps-info-label" id="details-traits-label">Personality Traits</div>
+                <div class="ps-traits-wrap" id="details-traits-wrap"></div>
+              </div>
+
+              <div class="ps-info-card hidden" id="details-extra-card">
+                <div class="ps-info-label" id="details-extra-label">Scenario / Opening</div>
+                <p class="ps-info-text" id="details-extra-text"></p>
+              </div>
+
+              <div class="ps-info-card hidden" id="details-memory-card">
+                <div class="ps-info-label">Pinned Memory Anchors &amp; Chronicles</div>
+                <div class="ps-memory-list" id="details-memory-list"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
-
-    </main>
+    </div>
   </div>
 
   <!-- ========================================================= -->
@@ -90,7 +255,12 @@
 
     <header class="sub-bar">
       <div class="sub-bar-left">
-        <button id="btn-settings-back" class="sys-action-btn">Back</button>
+        <button id="btn-settings-back" class="btn-back-arrow" aria-label="Back" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
         <span class="sub-heading">Settings</span>
       </div>
     </header>
@@ -103,6 +273,8 @@
         <button class="settings-nav-item" data-panel="panel-chat">Chat Settings</button>
         <button class="settings-nav-item" data-panel="panel-content">Content &amp; Safety</button>
         <button class="settings-nav-item" data-panel="panel-security">Security</button>
+        <button class="settings-nav-item" data-panel="panel-storage">Storage</button>
+        <button class="settings-nav-item" data-panel="panel-updates">System Update</button>
         <button class="settings-nav-item" data-panel="panel-devices">Devices</button>
       </nav>
 
@@ -263,7 +435,76 @@
           </div>
         </section>
 
-        <!-- PANEL 6: DEVICES -->
+        <!-- PANEL 6: STORAGE -->
+        <section id="panel-storage" class="settings-panel">
+          <h2 class="settings-panel-title">Storage</h2>
+          <div class="setting-sub" style="margin-bottom: 22px;">Inspect disk usage across GGUF models, character cards, SQLite memory, and cache.</div>
+
+          <div class="ps-storage-card">
+            <div class="ps-storage-header">
+              <div>
+                <div class="ps-storage-mount" id="storage-mount-label">U:\uChar</div>
+                <div class="ps-storage-summary" id="storage-summary-label">Calculating storage...</div>
+              </div>
+              <div class="ps-storage-free" id="storage-free-label">-- GB Free</div>
+            </div>
+
+            <div class="ps-storage-bar" id="storage-bar">
+              <!-- Segmented bar populated dynamically -->
+            </div>
+
+            <div class="ps-storage-list" id="storage-breakdown-list">
+              <!-- Breakdown rows populated dynamically -->
+            </div>
+
+            <div class="ps-storage-actions">
+              <button type="button" id="btn-clear-cache" class="sys-action-btn">Clear Cache</button>
+              <button type="button" id="btn-refresh-storage" class="sys-action-btn">Refresh</button>
+              <span id="storage-status-msg" class="setting-status-msg" style="margin-top: 0;"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 7: SYSTEM UPDATE -->
+        <section id="panel-updates" class="settings-panel">
+          <h2 class="settings-panel-title">System Update</h2>
+          <div class="setting-sub" style="margin-bottom: 22px;">Manage uChar builds directly from your GitHub repository.</div>
+
+          <div class="ps-update-card">
+            <div class="ps-update-row">
+              <div>
+                <div class="setting-label" id="update-current-version">uChar v0.2.0</div>
+                <div class="setting-sub" id="update-current-meta">Branch main · Commit e27430c · Ghost3379/uChar</div>
+              </div>
+              <span class="ps-update-badge" id="update-status-badge">Ready</span>
+            </div>
+
+            <div class="ps-update-actions">
+              <button type="button" id="btn-check-updates" class="btn-console-primary btn-compact">Check for Updates</button>
+              <a
+                href="https://github.com/Ghost3379/uChar"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sys-action-btn"
+                style="text-decoration: none;"
+              >View on GitHub</a>
+            </div>
+
+            <div class="ps-update-result hidden" id="update-result-box">
+              <div class="ps-update-result-title" id="update-result-title">Update Available</div>
+              <ul class="ps-update-changelog" id="update-changelog-list"></ul>
+              <div class="ps-update-progress hidden" id="update-progress-wrap">
+                <div class="ps-update-progress-bar" id="update-progress-bar"></div>
+              </div>
+              <div class="ps-update-apply-row">
+                <button type="button" id="btn-apply-update" class="btn-console-primary btn-compact">Install Update &amp; Restart</button>
+                <span id="update-apply-msg" class="setting-status-msg" style="margin-top: 0;"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 8: DEVICES -->
         <section id="panel-devices" class="settings-panel">
           <h2 class="settings-panel-title">Devices</h2>
           <div class="setting-block">
@@ -287,7 +528,12 @@
 
     <header class="store-bar">
       <div class="store-bar-left">
-        <button id="btn-store-back" class="sys-action-btn">Back</button>
+        <button id="btn-store-back" class="btn-back-arrow" aria-label="Back" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
         <span class="store-heading">Discover</span>
       </div>
 
@@ -328,12 +574,133 @@
   </div>
 
   <!-- ========================================================= -->
+  <!-- 4B. CHARACTER & WORLD CREATOR STUDIO SCREEN               -->
+  <!-- ========================================================= -->
+  <div id="creator-screen" class="screen-view">
+    <header class="sub-bar">
+      <div class="sub-bar-left">
+        <button id="btn-creator-back" class="btn-back-arrow" aria-label="Back" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
+        <span class="sub-heading">Creator Studio</span>
+      </div>
+    </header>
+
+    <div class="creator-layout">
+      <!-- Left Column: Live Console Poster Preview & Cover Art Upload -->
+      <aside class="creator-preview-col">
+        <div class="creator-preview-label">LIVE RIBBON PREVIEW</div>
+        <div class="console-card selected creator-preview-card" id="creator-preview-card">
+          <img id="creator-preview-img" src="" alt="" class="card-cover-img hidden">
+          <div class="card-cover-scrim hidden" id="creator-preview-scrim"></div>
+          <div class="card-art" id="creator-preview-placeholder">
+            <div class="creator-preview-initials" id="creator-preview-initials">UC</div>
+          </div>
+          <div class="card-footer-label" id="creator-preview-title">Untitled Character</div>
+        </div>
+
+        <label class="creator-upload-btn" for="creator-cover-input">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span id="creator-cover-label">Upload Cover Art</span>
+        </label>
+        <input type="file" id="creator-cover-input" accept="image/png,image/jpeg,image/webp" class="hidden">
+        <button type="button" id="btn-creator-clear-cover" class="sys-action-btn hidden" style="margin-top: 8px; width: 100%;">
+          Remove Cover Image
+        </button>
+      </aside>
+
+      <!-- Right Column: Structured Character vs World Builder Form -->
+      <main class="creator-form-col">
+        <form id="creator-form" onsubmit="return false;">
+          <!-- Entity Kind Selector: Person vs Situation/World -->
+          <div class="setting-block">
+            <div class="setting-label">What are you building?</div>
+            <div class="setting-sub">Choose whether this is a single Character Persona or an open Situation / World.</div>
+            <div class="segmented-control" id="creator-kind-toggle">
+              <button type="button" class="seg-btn active" data-kind="character">Character Persona</button>
+              <button type="button" class="seg-btn" data-kind="world">Situation / World</button>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <label class="setting-label" for="creator-name" id="creator-name-label">Character Name</label>
+            <input type="text" id="creator-name" class="settings-input" placeholder="e.g. Judy Alvarez" required>
+          </div>
+
+          <!-- Character-Only Fields -->
+          <div id="creator-char-fields">
+            <div class="setting-block">
+              <label class="setting-label" for="creator-traits">Personality Traits</label>
+              <div class="setting-sub">Comma-separated anchors that define voice and temperament.</div>
+              <input type="text" id="creator-traits" class="settings-input" placeholder="e.g. Passionate, fiercely loyal, sharp-tongued, tech-obsessed">
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label" for="creator-prompt">Core Backstory &amp; System Prompt</label>
+              <div class="setting-sub">Who they are, how they talk, and what drives them.</div>
+              <textarea id="creator-prompt" class="settings-input creator-textarea" rows="4" placeholder="Describe their identity, speaking style, and inner world..."></textarea>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label" for="creator-scenario">Starting Scenario (Optional)</label>
+              <textarea id="creator-scenario" class="settings-input creator-textarea" rows="2" placeholder="Where and how the story begins..."></textarea>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label" for="creator-first-mes">Opening Message (Optional)</label>
+              <div class="setting-sub">Supports {{user}} and {{char}} placeholders, plus *asterisks* for actions.</div>
+              <textarea id="creator-first-mes" class="settings-input creator-textarea" rows="3" placeholder="*Looks up from the workbench.* Hey {{user}}, glad you made it..."></textarea>
+            </div>
+          </div>
+
+          <!-- World / Situation-Only Fields -->
+          <div id="creator-world-fields" class="hidden">
+            <div class="setting-block">
+              <label class="setting-label" for="creator-world-desc">World / Situation Description</label>
+              <div class="setting-sub">Set the atmosphere, geography, mood, and key locations.</div>
+              <textarea id="creator-world-desc" class="settings-input creator-textarea" rows="4" placeholder="Neon-soaked megabuildings, crowded black-market alleys, buzzing clubs..."></textarea>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label" for="creator-narrator-prompt">Narrator Style &amp; Directives</label>
+              <textarea id="creator-narrator-prompt" class="settings-input creator-textarea" rows="3" placeholder="Third-person gritty narrator controlling NPCs, environment, and factions..."></textarea>
+            </div>
+
+            <div class="setting-block">
+              <label class="setting-label" for="creator-world-rules">World Rules &amp; Constraints</label>
+              <textarea id="creator-world-rules" class="settings-input creator-textarea" rows="3" placeholder="Laws of the setting, technology level, magic/cybernetics rules..."></textarea>
+            </div>
+          </div>
+
+          <div class="creator-submit-row">
+            <button type="submit" id="btn-creator-submit" class="btn-console-primary">Create Character</button>
+            <button type="button" id="btn-creator-reset" class="sys-action-btn">Reset Fields</button>
+            <span id="creator-status-msg" class="setting-status-msg" style="margin-top: 0;"></span>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- 5. IN-GAME CHAT / STORY SCREEN                            -->
   <!-- ========================================================= -->
   <div id="chat-screen" class="screen-view">
     <header class="sub-bar chat-bar">
       <div class="sub-bar-left">
-        <button id="btn-chat-back" class="sys-action-btn">Back</button>
+        <button id="btn-chat-back" class="btn-back-arrow" aria-label="Back" title="Back">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+        </button>
         <img id="chat-header-avatar" src="" alt="" class="chat-header-avatar hidden">
         <div class="chat-header-meta">
           <div id="chat-header-title" class="chat-header-title">Character</div>
@@ -423,8 +790,13 @@
         <p id="saves-modal-sub" class="setting-sub" style="margin-bottom: 20px;">Continue an existing chat or start a new one.</p>
         <div id="saves-modal-list" class="modal-select-list"></div>
         <div class="modal-actions" style="margin-top: 24px;">
+          <button id="btn-saves-modal-back" class="btn-back-arrow" aria-label="Back" title="Back (Esc)">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"></line>
+              <polyline points="12 19 5 12 12 5"></polyline>
+            </svg>
+          </button>
           <button id="btn-new-story-save" class="btn-console-primary btn-compact">New Chat</button>
-          <button id="btn-saves-modal-back" class="sys-action-btn">Back</button>
         </div>
       </div>
     </div>
@@ -452,6 +824,23 @@
           <button id="btn-modal-close" class="sys-action-btn">Close</button>
         </div>
         <div id="modal-import-status" class="modal-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- SYSTEM POWER STATE OVERLAY (RESTARTING / SERVER OFFLINE)  -->
+  <!-- ========================================================= -->
+  <div id="power-state-overlay" class="power-overlay" aria-hidden="true">
+    <div class="power-overlay-card">
+      <div class="power-spinner" id="power-overlay-spinner"></div>
+      <div class="detail-type" id="power-overlay-badge">UCHAR SERVICES</div>
+      <h2 class="power-overlay-title" id="power-overlay-title">Restarting AI &amp; Server...</h2>
+      <p class="power-overlay-desc" id="power-overlay-desc">
+        Only the uChar AI inference engine and web server are cycling. Your host PC remains running.
+      </p>
+      <div class="power-overlay-actions hidden" id="power-overlay-actions">
+        <button type="button" class="btn-console-primary" id="btn-power-reconnect">Reconnect to Server</button>
       </div>
     </div>
   </div>

@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const dashboardScreen = document.getElementById("dashboard-screen");
   const settingsScreen = document.getElementById("settings-screen");
   const storeScreen = document.getElementById("store-screen");
+  const creatorScreen = document.getElementById("creator-screen");
   const chatScreen = document.getElementById("chat-screen");
 
   // Chat & Launch Modal elements
@@ -45,12 +46,58 @@ document.addEventListener("DOMContentLoaded", () => {
   const drawerAnchorsList = document.getElementById("drawer-anchors-list");
   const drawerEpisodesList = document.getElementById("drawer-episodes-list");
 
-  // Lock screen elements
+  // Lock screen & top system bar elements
   const passkeyInput = document.getElementById("passkey-input");
   const btnUnlock = document.getElementById("btn-unlock");
   const loginError = document.getElementById("login-error");
+  const sysBar = document.getElementById("sys-bar");
+  const consoleMain = document.getElementById("console-main");
   const btnLockSystem = document.getElementById("btn-lock-system");
+  const sysDate = document.getElementById("sys-date");
   const sysClock = document.getElementById("sys-clock");
+  const sysEngineDot = document.getElementById("sys-engine-dot");
+  const sysVramText = document.getElementById("sys-vram-text");
+  const psTopMenu = document.getElementById("ps-top-menu");
+  const psTopActions = document.getElementById("ps-top-actions");
+  const psTopFnItems = Array.from(document.querySelectorAll(".ps-fn-item"));
+  const sysMenuConfirm = document.getElementById("sys-menu-confirm");
+  const sysConfirmTitle = document.getElementById("sys-confirm-title");
+  const sysConfirmText = document.getElementById("sys-confirm-text");
+  const btnSysConfirmYes = document.getElementById("btn-sys-confirm-yes");
+  const btnSysConfirmNo = document.getElementById("btn-sys-confirm-no");
+  const btnTopMenuClose = document.getElementById("btn-top-menu-close");
+  const sysMenuTime = document.getElementById("sys-menu-time");
+  const sysMenuFullDate = document.getElementById("sys-menu-full-date");
+  const sysMenuDot = document.getElementById("sys-menu-dot");
+  const sysMenuHwMeta = document.getElementById("sys-menu-hw-meta");
+  const powerOverlay = document.getElementById("power-state-overlay");
+  const powerOverlaySpinner = document.getElementById("power-overlay-spinner");
+  const powerOverlayBadge = document.getElementById("power-overlay-badge");
+  const powerOverlayTitle = document.getElementById("power-overlay-title");
+  const powerOverlayDesc = document.getElementById("power-overlay-desc");
+  const powerOverlayActions = document.getElementById("power-overlay-actions");
+  const btnPowerReconnect = document.getElementById("btn-power-reconnect");
+
+  // Settings: Storage & System Update elements
+  const storageMountLabel = document.getElementById("storage-mount-label");
+  const storageSummaryLabel = document.getElementById("storage-summary-label");
+  const storageFreeLabel = document.getElementById("storage-free-label");
+  const storageBar = document.getElementById("storage-bar");
+  const storageBreakdownList = document.getElementById("storage-breakdown-list");
+  const btnClearCache = document.getElementById("btn-clear-cache");
+  const btnRefreshStorage = document.getElementById("btn-refresh-storage");
+  const storageStatusMsg = document.getElementById("storage-status-msg");
+  const updateCurrentVersion = document.getElementById("update-current-version");
+  const updateCurrentMeta = document.getElementById("update-current-meta");
+  const updateStatusBadge = document.getElementById("update-status-badge");
+  const btnCheckUpdates = document.getElementById("btn-check-updates");
+  const updateResultBox = document.getElementById("update-result-box");
+  const updateResultTitle = document.getElementById("update-result-title");
+  const updateChangelogList = document.getElementById("update-changelog-list");
+  const updateProgressWrap = document.getElementById("update-progress-wrap");
+  const updateProgressBar = document.getElementById("update-progress-bar");
+  const btnApplyUpdate = document.getElementById("btn-apply-update");
+  const updateApplyMsg = document.getElementById("update-apply-msg");
 
   // Dashboard carousel & detail hub
   const carouselTrack = document.getElementById("card-carousel");
@@ -59,6 +106,61 @@ document.addEventListener("DOMContentLoaded", () => {
   const detailDesc = document.getElementById("detail-desc");
   const btnPrimaryAction = document.getElementById("btn-primary-action");
   const btnSecondaryAction = document.getElementById("btn-secondary-action");
+  const btnDiveDetails = document.getElementById("btn-dive-details");
+
+  // PS4 Dive-Down Details sheet elements
+  const psDetailsSheet = document.getElementById("ps-details-sheet");
+  const psDetailsScroll = document.getElementById("ps-details-scroll");
+  const btnDiveUp = document.getElementById("btn-dive-up");
+  const detailsHeroPoster = document.getElementById("details-hero-poster");
+  const detailsHeroType = document.getElementById("details-hero-type");
+  const detailsHeroTitle = document.getElementById("details-hero-title");
+  const detailsHeroStats = document.getElementById("details-hero-stats");
+  const btnDetailsLaunch = document.getElementById("btn-details-launch");
+  const btnDetailsNewSave = document.getElementById("btn-details-new-save");
+  const btnDetailsRemove = document.getElementById("btn-details-remove");
+  const detailsSavesCount = document.getElementById("details-saves-count");
+  const detailsSavesGrid = document.getElementById("details-saves-grid");
+  const detailsOverviewHeading = document.getElementById("details-overview-heading");
+  const detailsPromptLabel = document.getElementById("details-prompt-label");
+  const detailsPromptText = document.getElementById("details-prompt-text");
+  const detailsTraitsCard = document.getElementById("details-traits-card");
+  const detailsTraitsLabel = document.getElementById("details-traits-label");
+  const detailsTraitsWrap = document.getElementById("details-traits-wrap");
+  const detailsExtraCard = document.getElementById("details-extra-card");
+  const detailsExtraLabel = document.getElementById("details-extra-label");
+  const detailsExtraText = document.getElementById("details-extra-text");
+  const detailsMemoryCard = document.getElementById("details-memory-card");
+  const detailsMemoryList = document.getElementById("details-memory-list");
+  const diveDownLabel = btnDiveDetails ? btnDiveDetails.querySelector(".dive-down-label") : null;
+
+  // Creator Studio elements
+  const btnCreatorBack = document.getElementById("btn-creator-back");
+  const creatorForm = document.getElementById("creator-form");
+  const creatorKindButtons = document.querySelectorAll("#creator-kind-toggle .seg-btn");
+  const creatorNameLabel = document.getElementById("creator-name-label");
+  const creatorName = document.getElementById("creator-name");
+  const creatorCharFields = document.getElementById("creator-char-fields");
+  const creatorWorldFields = document.getElementById("creator-world-fields");
+  const creatorTraits = document.getElementById("creator-traits");
+  const creatorPrompt = document.getElementById("creator-prompt");
+  const creatorScenario = document.getElementById("creator-scenario");
+  const creatorFirstMes = document.getElementById("creator-first-mes");
+  const creatorWorldDesc = document.getElementById("creator-world-desc");
+  const creatorNarratorPrompt = document.getElementById("creator-narrator-prompt");
+  const creatorWorldRules = document.getElementById("creator-world-rules");
+  const creatorCoverInput = document.getElementById("creator-cover-input");
+  const creatorCoverLabel = document.getElementById("creator-cover-label");
+  const btnCreatorClearCover = document.getElementById("btn-creator-clear-cover");
+  const creatorPreviewCard = document.getElementById("creator-preview-card");
+  const creatorPreviewImg = document.getElementById("creator-preview-img");
+  const creatorPreviewScrim = document.getElementById("creator-preview-scrim");
+  const creatorPreviewPlaceholder = document.getElementById("creator-preview-placeholder");
+  const creatorPreviewInitials = document.getElementById("creator-preview-initials");
+  const creatorPreviewTitle = document.getElementById("creator-preview-title");
+  const btnCreatorSubmit = document.getElementById("btn-creator-submit");
+  const btnCreatorReset = document.getElementById("btn-creator-reset");
+  const creatorStatusMsg = document.getElementById("creator-status-msg");
 
   // Settings elements
   const btnSettingsBack = document.getElementById("btn-settings-back");
@@ -150,18 +252,38 @@ document.addEventListener("DOMContentLoaded", () => {
     isStreaming: false,
   };
 
+  let activeDetailsItem = null;
+
+  let creatorState = {
+    kind: "character",
+    coverDataUrl: null,
+  };
+
+  let pendingPowerAction = null;
+  let topMenuFocusIndex = 0;
+  let lastSystemInfo = {
+    gpu: "RTX 4070",
+    version: "v0.2.0",
+    commit: "e27430c",
+    branch: "main",
+    repo_url: "https://github.com/Ghost3379/uChar",
+  };
+
   // Initialize subsystems
   initClock();
+  initSystemMenu();
   initAppearance();
   initPs3Wave();
   initSettingsControls();
   initLockScreen();
   initKeyboardControls();
   initStoreControls();
+  initCreatorControls();
+  initDetailsDrawerControls();
   initChatAndLaunchFlow();
 
   // =========================================================================
-  // 1. Clock
+  // 1. Detailed Clock & Date + PS4 Top Function Area (↑)
   // =========================================================================
   function initClock() {
     function update() {
@@ -171,9 +293,260 @@ document.addEventListener("DOMContentLoaded", () => {
         minute: "2-digit",
         hour12: false,
       });
+
+      if (sysDate) {
+        sysDate.textContent = now.toLocaleDateString([], {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+        });
+      }
+
+      if (sysMenuTime) {
+        sysMenuTime.textContent = now.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        });
+      }
+
+      if (sysMenuFullDate) {
+        sysMenuFullDate.textContent = now.toLocaleDateString([], {
+          weekday: "long",
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
+      }
     }
+
     update();
-    setInterval(update, 10000);
+    setInterval(update, 1000);
+  }
+
+  function showTopConfirm(action) {
+    pendingPowerAction = action;
+    const isShutdown = action === "shutdown";
+    if (sysConfirmTitle) {
+      sysConfirmTitle.textContent = isShutdown ? "Shutdown AI & Server?" : "Restart AI & Server?";
+    }
+    if (sysConfirmText) {
+      sysConfirmText.textContent = isShutdown
+        ? "Stops uChar AI & web server only — your host PC stays running."
+        : "Cycles the AI engine & uChar backend — your host PC stays running.";
+    }
+    if (btnSysConfirmYes) {
+      btnSysConfirmYes.textContent = isShutdown ? "Shutdown Server" : "Restart Server";
+      btnSysConfirmYes.className = isShutdown ? "btn-danger-solid" : "btn-console-primary btn-compact";
+    }
+    if (psTopActions) psTopActions.classList.add("hidden");
+    if (sysMenuConfirm) sysMenuConfirm.classList.remove("hidden");
+  }
+
+  function hideTopConfirm() {
+    pendingPowerAction = null;
+    if (sysMenuConfirm) sysMenuConfirm.classList.add("hidden");
+    if (psTopActions) psTopActions.classList.remove("hidden");
+  }
+
+  function triggerTopFn(fnKey) {
+    if (fnKey === "github") {
+      window.open(lastSystemInfo.repo_url || "https://github.com/Ghost3379/uChar", "_blank", "noopener,noreferrer");
+    } else if (fnKey === "logout") {
+      sessionStorage.removeItem("uchar_unlocked");
+      showLockScreen();
+    } else if (fnKey === "restart") {
+      showTopConfirm("restart");
+    } else if (fnKey === "shutdown") {
+      showTopConfirm("shutdown");
+    }
+  }
+
+  function setTopMenuFocus(idx) {
+    if (!psTopFnItems.length) return;
+    topMenuFocusIndex = Math.max(0, Math.min(idx, psTopFnItems.length - 1));
+    psTopFnItems.forEach((el, i) => {
+      el.classList.toggle("focused", i === topMenuFocusIndex);
+    });
+  }
+
+  function openSystemMenu() {
+    if (!psTopMenu || dashboardScreen.classList.contains("top-menu-open")) return;
+    closeDetailsDrawer(true);
+    triggerWaveSurge(0.65, -1);
+    dashboardScreen.classList.add("top-menu-open");
+    psTopMenu.setAttribute("aria-hidden", "false");
+    hideTopConfirm();
+    setTopMenuFocus(topMenuFocusIndex);
+    refreshSystemStatus();
+  }
+
+  function closeSystemMenu(silent = false) {
+    if (!psTopMenu || !dashboardScreen.classList.contains("top-menu-open")) return;
+    if (!silent) triggerWaveSurge(0.55, 1);
+    dashboardScreen.classList.remove("top-menu-open");
+    psTopMenu.setAttribute("aria-hidden", "true");
+    hideTopConfirm();
+  }
+
+  function formatUptime(sec) {
+    if (typeof sec !== "number" || sec < 0) return "";
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m uptime`;
+    return `${Math.max(1, m)}m uptime`;
+  }
+
+  async function refreshSystemStatus() {
+    try {
+      const res = await fetch("/api/v1/system/status");
+      if (!res.ok) throw new Error("offline");
+      const info = await res.json();
+      lastSystemInfo = { ...lastSystemInfo, ...info };
+      const online = info.status === "online";
+
+      if (sysVramText) sysVramText.textContent = info.gpu || "RTX 4070";
+      [sysEngineDot, sysMenuDot].forEach((dot) => {
+        if (!dot) return;
+        dot.classList.remove("warn", "offline");
+        if (!online) dot.classList.add("warn");
+      });
+      if (sysMenuHwMeta) {
+        const up = formatUptime(info.uptime_seconds);
+        sysMenuHwMeta.textContent = [info.gpu || "RTX 4070", online ? "Online" : "Standby", up].filter(Boolean).join(" · ");
+      }
+      if (updateCurrentVersion && info.version) {
+        updateCurrentVersion.textContent = `uChar ${info.version}`;
+      }
+      if (updateCurrentMeta && info.commit) {
+        updateCurrentMeta.textContent = `Branch ${info.branch || "main"} · Commit ${info.commit} · Ghost3379/uChar`;
+      }
+      return true;
+    } catch {
+      [sysEngineDot, sysMenuDot].forEach((dot) => {
+        if (!dot) return;
+        dot.classList.remove("warn");
+        dot.classList.add("offline");
+      });
+      if (sysMenuHwMeta) sysMenuHwMeta.textContent = "Server Offline";
+      return false;
+    }
+  }
+
+  function initSystemMenu() {
+    if (!sysBar || !psTopMenu) return;
+
+    sysBar.addEventListener("click", () => {
+      if (dashboardScreen.classList.contains("details-open")) {
+        closeDetailsDrawer();
+      } else {
+        openSystemMenu();
+      }
+    });
+
+    if (btnTopMenuClose) {
+      btnTopMenuClose.addEventListener("click", () => closeSystemMenu());
+    }
+
+    if (consoleMain) {
+      consoleMain.addEventListener("click", (e) => {
+        if (dashboardScreen.classList.contains("top-menu-open")) {
+          e.stopPropagation();
+          closeSystemMenu();
+        }
+      }, true);
+    }
+
+    psTopFnItems.forEach((el, idx) => {
+      el.addEventListener("mouseenter", () => setTopMenuFocus(idx));
+      el.addEventListener("click", () => {
+        setTopMenuFocus(idx);
+        triggerTopFn(el.dataset.fn);
+      });
+    });
+
+    if (btnSysConfirmNo) {
+      btnSysConfirmNo.addEventListener("click", hideTopConfirm);
+    }
+
+    if (btnSysConfirmYes) {
+      btnSysConfirmYes.addEventListener("click", async () => {
+        const action = pendingPowerAction;
+        closeSystemMenu(true);
+        if (!action) return;
+        await executePowerAction(action);
+      });
+    }
+
+    if (btnPowerReconnect) {
+      btnPowerReconnect.addEventListener("click", async () => {
+        powerOverlaySpinner.classList.remove("stopped");
+        powerOverlayTitle.textContent = "Reconnecting to uChar...";
+        powerOverlayDesc.textContent = "Checking AI engine and web server availability.";
+        powerOverlayActions.classList.add("hidden");
+
+        setTimeout(async () => {
+          const ok = await refreshSystemStatus();
+          if (ok) {
+            powerOverlay.classList.remove("open");
+            powerOverlay.setAttribute("aria-hidden", "true");
+            triggerWaveSurge(1.0, 1);
+          } else {
+            powerOverlaySpinner.classList.add("stopped");
+            powerOverlayTitle.textContent = "Server Still Offline";
+            powerOverlayDesc.textContent = "Start the uChar server on your host machine, then click Reconnect.";
+            powerOverlayActions.classList.remove("hidden");
+          }
+        }, 700);
+      });
+    }
+
+    refreshSystemStatus();
+  }
+
+  async function executePowerAction(action) {
+    const isShutdown = action === "shutdown";
+    triggerWaveSurge(1.1, -1);
+
+    [sysEngineDot, sysMenuDot].forEach((dot) => {
+      if (!dot) return;
+      dot.classList.remove("warn", "offline");
+      dot.classList.add(isShutdown ? "offline" : "warn");
+    });
+
+    powerOverlayBadge.textContent = "UCHAR AI & SERVER";
+    powerOverlaySpinner.classList.toggle("stopped", isShutdown);
+    powerOverlayTitle.textContent = isShutdown
+      ? "uChar Server Shut Down"
+      : "Restarting AI & Server...";
+    powerOverlayDesc.textContent = isShutdown
+      ? "The AI inference engine and uChar web server have been stopped. Your host PC is still running."
+      : "Cycling the AI inference engine and uChar backend. Your host PC remains untouched.";
+    powerOverlayActions.classList.toggle("hidden", !isShutdown);
+    powerOverlay.classList.add("open");
+    powerOverlay.setAttribute("aria-hidden", "false");
+
+    try {
+      const endpoint = isShutdown ? "/api/v1/system/shutdown" : "/api/v1/system/restart";
+      await fetch(endpoint, { method: "POST" });
+    } catch {
+      // Expected if real server closes the connection mid-request
+    }
+
+    if (!isShutdown) {
+      // Poll until server comes back online
+      setTimeout(async () => {
+        const ok = await refreshSystemStatus();
+        if (ok) {
+          powerOverlay.classList.remove("open");
+          powerOverlay.setAttribute("aria-hidden", "true");
+          triggerWaveSurge(1.0, 1);
+        } else {
+          powerOverlayActions.classList.remove("hidden");
+        }
+      }, 1800);
+    }
   }
 
   // =========================================================================
@@ -369,12 +742,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
     btnUnlock.addEventListener("click", handleUnlock);
     passkeyInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") handleUnlock();
-    });
-
-    btnLockSystem.addEventListener("click", () => {
-      sessionStorage.removeItem("uchar_unlocked");
-      showLockScreen();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleUnlock();
+      }
     });
   }
 
@@ -395,17 +767,21 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showScreen(target) {
-    [lockScreen, dashboardScreen, settingsScreen, storeScreen, chatScreen].forEach((s) => s.classList.remove("active"));
+    [lockScreen, dashboardScreen, settingsScreen, storeScreen, creatorScreen, chatScreen].forEach((s) => s.classList.remove("active"));
     target.classList.add("active");
   }
 
-  async function showDashboard(isClosingApp = false) {
+  async function showDashboard(isClosingApp = false, focusId = null) {
+    closeSystemMenu(true);
+    closeDetailsDrawer(true);
     if (isClosingApp) triggerWaveSurge(1.15, -1);
     showScreen(dashboardScreen);
-    await loadLibraryRibbon();
+    await loadLibraryRibbon(focusId);
   }
 
   function showLockScreen() {
+    closeSystemMenu(true);
+    closeDetailsDrawer(true);
     closeStoreModal();
     triggerWaveSurge(0.9, -1);
     showScreen(lockScreen);
@@ -414,13 +790,33 @@ document.addEventListener("DOMContentLoaded", () => {
     passkeyInput.focus();
   }
 
-  function showSettings() {
+  function showSettings(panelId = null) {
+    closeSystemMenu(true);
+    closeDetailsDrawer(true);
     triggerWaveSurge(1.2, 1);
     showScreen(settingsScreen);
+    if (panelId) {
+      activateSettingsPanel(panelId);
+    }
     loadSettingsPersonas();
+    loadStorageTelemetry();
+    refreshSystemStatus();
+  }
+
+  function openSettingsPanel(panelId) {
+    showSettings(panelId);
+  }
+
+  function activateSettingsPanel(targetId) {
+    settingsNavItems.forEach((b) => b.classList.toggle("active", b.dataset.panel === targetId));
+    settingsPanels.forEach((p) => p.classList.toggle("active", p.id === targetId));
+    if (targetId === "panel-storage") loadStorageTelemetry();
+    if (targetId === "panel-updates") refreshSystemStatus();
   }
 
   function showStore() {
+    closeSystemMenu(true);
+    closeDetailsDrawer(true);
     triggerWaveSurge(1.2, 1);
     showScreen(storeScreen);
     syncStoreNsfwButton();
@@ -430,10 +826,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function showCreator() {
+    closeSystemMenu(true);
+    closeDetailsDrawer(true);
+    triggerWaveSurge(1.2, 1);
+    showScreen(creatorScreen);
+    creatorStatusMsg.textContent = "";
+    creatorName.focus();
+  }
+
   // =========================================================================
   // 5. Main Horizontal Ribbon
   // =========================================================================
-  async function loadLibraryRibbon() {
+  async function loadLibraryRibbon(focusId = null) {
     let chars = [];
     let worlds = [];
 
@@ -467,6 +872,15 @@ document.addEventListener("DOMContentLoaded", () => {
         desc: "Browse and download character PNG cards from chub.ai or import local PNG files.",
         actionLabel: "Open Discover",
       },
+      {
+        kind: "create",
+        id: "card-create",
+        badge: "Studio",
+        typeLabel: "CREATOR STUDIO",
+        title: "Create",
+        desc: "Build your own Character Persona or open Situation / World from scratch with custom cover art, rules, and opening scenes.",
+        actionLabel: "Open Studio",
+      },
       ...worlds.map((w) => ({
         kind: "world",
         id: w.id,
@@ -476,6 +890,7 @@ document.addEventListener("DOMContentLoaded", () => {
         desc: w.description || "Open sandbox world.",
         cover: w.banner_path || "",
         actionLabel: `Launch ${w.name}`,
+        raw: w,
       })),
       ...chars.map((c) => ({
         kind: "character",
@@ -486,10 +901,15 @@ document.addEventListener("DOMContentLoaded", () => {
         desc: c.personality_traits || c.system_prompt || "Character card.",
         cover: c.avatar_path || "",
         actionLabel: `Launch ${c.name}`,
+        raw: c,
       })),
     ];
 
     renderRibbon();
+    if (focusId) {
+      const foundIdx = libraryItems.findIndex((it) => it.id === focusId);
+      if (foundIdx !== -1) selectedIndex = foundIdx;
+    }
     if (selectedIndex >= libraryItems.length) {
       selectedIndex = libraryItems.length - 1;
     }
@@ -526,17 +946,26 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
           <div class="card-footer-label">${escapeHtml(item.title)}</div>
         `;
+      } else if (item.kind === "create") {
+        card.innerHTML = `
+          <div class="card-art">
+            <svg viewBox="0 0 24 24" class="card-icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="4"></rect>
+              <line x1="12" y1="8" x2="12" y2="16"></line>
+              <line x1="8" y1="12" x2="16" y2="12"></line>
+            </svg>
+          </div>
+          <div class="card-footer-label">${escapeHtml(item.title)}</div>
+        `;
       } else if (item.cover) {
         card.innerHTML = `
           <img src="${escapeHtml(item.cover)}" alt="${escapeHtml(item.title)}" class="card-cover-img">
           <div class="card-cover-scrim"></div>
-          <span class="card-badge">${item.badge}</span>
           <div class="card-footer-label">${escapeHtml(item.title)}</div>
         `;
       } else {
         const initials = item.title.slice(0, 2).toUpperCase();
         card.innerHTML = `
-          <span class="card-badge">${item.badge}</span>
           <div class="card-art">
             <div style="font-size: 46px; font-weight: 700; color: var(--text-secondary);">${escapeHtml(initials)}</div>
           </div>
@@ -579,11 +1008,34 @@ document.addEventListener("DOMContentLoaded", () => {
     detailDesc.textContent = item.desc;
     btnPrimaryAction.textContent = item.actionLabel;
 
-    if (item.kind === "character") {
+    if (item.kind === "character" || item.kind === "world") {
       btnSecondaryAction.classList.remove("hidden");
+      btnDiveDetails.classList.remove("hidden");
+      if (diveDownLabel) diveDownLabel.textContent = "Details & Story Saves";
+      updateDiveCueCount(item);
     } else {
       btnSecondaryAction.classList.add("hidden");
+      btnDiveDetails.classList.add("hidden");
     }
+  }
+
+  async function updateDiveCueCount(item) {
+    if (!diveDownLabel) return;
+    try {
+      const param =
+        item.kind === "world"
+          ? `world_id=${encodeURIComponent(item.id)}`
+          : `character_id=${encodeURIComponent(item.id)}`;
+      const res = await fetch(`/api/v1/conversations?${param}`);
+      if (!res.ok) return;
+      const saves = await res.json();
+      if (libraryItems[selectedIndex]?.id !== item.id) return;
+      if (saves.length > 0) {
+        diveDownLabel.textContent = `${saves.length} Story ${saves.length === 1 ? "Save" : "Saves"} · Details`;
+      } else {
+        diveDownLabel.textContent = "Details & Story Saves";
+      }
+    } catch {}
   }
 
   function activateSelectedItem() {
@@ -594,6 +1046,8 @@ document.addEventListener("DOMContentLoaded", () => {
       showSettings();
     } else if (item.kind === "discover") {
       showStore();
+    } else if (item.kind === "create") {
+      showCreator();
     } else {
       startLaunchFlow(item);
     }
@@ -601,16 +1055,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   btnPrimaryAction.addEventListener("click", activateSelectedItem);
 
-  btnSecondaryAction.addEventListener("click", async () => {
-    const item = libraryItems[selectedIndex];
-    if (!item || item.kind !== "character") return;
-
-    const res = await fetch(`/api/v1/characters/${encodeURIComponent(item.id)}`, {
-      method: "DELETE",
-    });
+  async function removeLibraryItem(item) {
+    if (!item || (item.kind !== "character" && item.kind !== "world")) return;
+    const endpoint =
+      item.kind === "world"
+        ? `/api/v1/worlds/${encodeURIComponent(item.id)}`
+        : `/api/v1/characters/${encodeURIComponent(item.id)}`;
+    const res = await fetch(endpoint, { method: "DELETE" });
     if (res.ok) {
+      closeDetailsDrawer(true);
       await loadLibraryRibbon();
     }
+  }
+
+  btnSecondaryAction.addEventListener("click", async () => {
+    await removeLibraryItem(libraryItems[selectedIndex]);
   });
 
   // =========================================================================
@@ -622,13 +1081,112 @@ document.addEventListener("DOMContentLoaded", () => {
     // Left category tabs
     settingsNavItems.forEach((btn) => {
       btn.addEventListener("click", () => {
-        settingsNavItems.forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-
-        const targetId = btn.dataset.panel;
-        settingsPanels.forEach((p) => p.classList.toggle("active", p.id === targetId));
+        activateSettingsPanel(btn.dataset.panel);
       });
     });
+
+    // Storage Manager controls
+    if (btnRefreshStorage) {
+      btnRefreshStorage.addEventListener("click", () => loadStorageTelemetry());
+    }
+    if (btnClearCache) {
+      btnClearCache.addEventListener("click", async () => {
+        btnClearCache.disabled = true;
+        storageStatusMsg.textContent = "Clearing cache...";
+        try {
+          const res = await fetch("/api/v1/system/storage/clear-cache", { method: "POST" });
+          const data = await res.json();
+          storageStatusMsg.textContent = res.ok
+            ? `Cleared ${data.freed_mb || 0} MB cache.`
+            : "Could not clear cache.";
+          await loadStorageTelemetry();
+        } catch {
+          storageStatusMsg.textContent = "Server unreachable.";
+        } finally {
+          btnClearCache.disabled = false;
+        }
+      });
+    }
+
+    // System Update Manager controls
+    if (btnCheckUpdates) {
+      btnCheckUpdates.addEventListener("click", async () => {
+        btnCheckUpdates.disabled = true;
+        updateStatusBadge.className = "ps-update-badge";
+        updateStatusBadge.textContent = "Checking...";
+        updateApplyMsg.textContent = "";
+        try {
+          const res = await fetch("/api/v1/system/update/check");
+          const data = await res.json();
+          if (updateCurrentVersion) updateCurrentVersion.textContent = `uChar ${data.current_version}`;
+          if (updateCurrentMeta) {
+            updateCurrentMeta.textContent = `Branch ${data.branch} · Commit ${data.current_commit} · Ghost3379/uChar`;
+          }
+
+          updateResultBox.classList.remove("hidden");
+          updateChangelogList.innerHTML = "";
+          if (data.update_available) {
+            updateStatusBadge.className = "ps-update-badge available";
+            updateStatusBadge.textContent = `${data.latest_version} Available`;
+            updateResultTitle.textContent = `New Build Ready: ${data.latest_version} (${data.latest_commit})`;
+            (data.changelog || []).forEach((line) => {
+              const li = document.createElement("li");
+              li.textContent = line;
+              updateChangelogList.appendChild(li);
+            });
+            btnApplyUpdate.classList.remove("hidden");
+            btnApplyUpdate.disabled = false;
+          } else {
+            updateStatusBadge.className = "ps-update-badge latest";
+            updateStatusBadge.textContent = "Up to Date";
+            updateResultTitle.textContent = `You are running the latest version (${data.current_version}).`;
+            btnApplyUpdate.classList.add("hidden");
+          }
+        } catch {
+          updateStatusBadge.textContent = "Offline";
+        } finally {
+          btnCheckUpdates.disabled = false;
+        }
+      });
+    }
+
+    if (btnApplyUpdate) {
+      btnApplyUpdate.addEventListener("click", async () => {
+        btnApplyUpdate.disabled = true;
+        updateProgressWrap.classList.remove("hidden");
+        updateProgressBar.style.width = "18%";
+        updateApplyMsg.textContent = "Fetching origin/main...";
+
+        setTimeout(() => {
+          updateProgressBar.style.width = "64%";
+          updateApplyMsg.textContent = "Applying update...";
+        }, 450);
+
+        setTimeout(async () => {
+          try {
+            const res = await fetch("/api/v1/system/update/apply", { method: "POST" });
+            const data = await res.json();
+            updateProgressBar.style.width = "100%";
+            if (res.ok) {
+              updateStatusBadge.className = "ps-update-badge latest";
+              updateStatusBadge.textContent = "Up to Date";
+              updateCurrentVersion.textContent = `uChar ${data.version}`;
+              updateCurrentMeta.textContent = `Branch main · Commit ${data.commit} · Ghost3379/uChar`;
+              updateResultTitle.textContent = `Updated to ${data.version} (${data.commit})!`;
+              updateApplyMsg.textContent = "Update installed cleanly.";
+              btnApplyUpdate.classList.add("hidden");
+              refreshSystemStatus();
+            } else {
+              updateApplyMsg.textContent = data.detail || "Update failed.";
+              btnApplyUpdate.disabled = false;
+            }
+          } catch {
+            updateApplyMsg.textContent = "Connection lost during update.";
+            btnApplyUpdate.disabled = false;
+          }
+        }, 1050);
+      });
+    }
 
     // Theme segmented switcher
     themeButtons.forEach((btn) => {
@@ -754,6 +1312,62 @@ document.addEventListener("DOMContentLoaded", () => {
     lengthExampleText.innerHTML = formatRoleplayText(text);
   }
 
+  function formatSizeMb(mb) {
+    if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+    return `${mb.toFixed(1)} MB`;
+  }
+
+  async function loadStorageTelemetry() {
+    if (!storageBar || !storageBreakdownList) return;
+    try {
+      const res = await fetch("/api/v1/system/storage");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (storageMountLabel) storageMountLabel.textContent = data.mount || "U:\\uChar";
+      if (storageSummaryLabel) {
+        storageSummaryLabel.textContent = `${data.used_by_uchar_gb} GB used by uChar · ${data.drive_total_gb} GB drive`;
+      }
+      if (storageFreeLabel) storageFreeLabel.textContent = `${data.free_gb} GB Free`;
+
+      const breakdown = data.breakdown || [];
+      const totalUcharMb = Math.max(
+        1,
+        breakdown.reduce((acc, item) => acc + (item.size_mb || 0), 0)
+      );
+
+      storageBar.innerHTML = "";
+      storageBreakdownList.innerHTML = "";
+
+      breakdown.forEach((item) => {
+        if ((item.size_mb || 0) > 0) {
+          const seg = document.createElement("div");
+          seg.className = "ps-storage-seg";
+          const pct = Math.max(2, (item.size_mb / totalUcharMb) * 100);
+          seg.style.width = `${pct}%`;
+          seg.style.background = item.color || "var(--accent-highlight)";
+          seg.title = `${item.label}: ${formatSizeMb(item.size_mb)}`;
+          storageBar.appendChild(seg);
+        }
+
+        const row = document.createElement("div");
+        row.className = "ps-storage-row";
+        row.innerHTML = `
+          <div class="ps-storage-row-left">
+            <span class="ps-storage-dot" style="background: ${escapeHtml(item.color || "#38bdf8")};"></span>
+            <div>
+              <div class="ps-storage-row-label">${escapeHtml(item.label)}</div>
+              <div class="ps-storage-row-detail">${escapeHtml(item.detail || "")}</div>
+            </div>
+          </div>
+          <div class="ps-storage-row-size">${formatSizeMb(item.size_mb || 0)}</div>
+        `;
+        storageBreakdownList.appendChild(row);
+      });
+    } catch {
+      if (storageSummaryLabel) storageSummaryLabel.textContent = "Unable to read storage telemetry.";
+    }
+  }
+
   async function loadSettingsPersonas() {
     settingsPersonasList.innerHTML = "";
     try {
@@ -832,6 +1446,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // =========================================================================
   function initKeyboardControls() {
     document.addEventListener("keydown", (e) => {
+      if (e.target && lockScreen.contains(e.target)) return;
+
       if (storeModal.classList.contains("open")) {
         if (e.key === "Escape") closeStoreModal();
         return;
@@ -860,14 +1476,33 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       if (settingsScreen.classList.contains("active")) {
-        if (e.key === "Escape" && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === "function") {
+            document.activeElement.blur();
+          }
           showDashboard(true);
         }
         return;
       }
 
       if (storeScreen.classList.contains("active")) {
-        if (e.key === "Escape" && document.activeElement !== storeSearchInput) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === "function") {
+            document.activeElement.blur();
+          }
+          showDashboard(true);
+        }
+        return;
+      }
+
+      if (creatorScreen.classList.contains("active")) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === "function") {
+            document.activeElement.blur();
+          }
           showDashboard(true);
         }
         return;
@@ -875,17 +1510,484 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (!dashboardScreen.classList.contains("active")) return;
 
-      if (e.key === "ArrowRight") {
+      // Tab toggles the PS4 Top Function Area from anywhere on the main menu
+      if (e.key === "Tab") {
+        e.preventDefault();
+        if (dashboardScreen.classList.contains("top-menu-open")) {
+          closeSystemMenu();
+        } else {
+          openSystemMenu();
+        }
+        return;
+      }
+
+      // Shift toggles the Bottom Details & Story Saves sheet for Characters & Worlds
+      if (e.key === "Shift" && !e.repeat && !dashboardScreen.classList.contains("top-menu-open")) {
+        if (dashboardScreen.classList.contains("details-open")) {
+          e.preventDefault();
+          closeDetailsDrawer();
+        } else {
+          const cur = libraryItems[selectedIndex];
+          if (cur && (cur.kind === "character" || cur.kind === "world")) {
+            e.preventDefault();
+            openDetailsDrawer(cur);
+          }
+        }
+        return;
+      }
+
+      if (dashboardScreen.classList.contains("top-menu-open")) {
+        if (e.key === "Escape" || e.key === "ArrowDown") {
+          e.preventDefault();
+          if (pendingPowerAction) {
+            hideTopConfirm();
+          } else {
+            closeSystemMenu();
+          }
+        } else if (pendingPowerAction) {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            btnSysConfirmYes.click();
+          }
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          setTopMenuFocus(topMenuFocusIndex + 1);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          setTopMenuFocus(topMenuFocusIndex - 1);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const fnKey = psTopFnItems[topMenuFocusIndex]?.dataset.fn;
+          if (fnKey) triggerTopFn(fnKey);
+        }
+        return;
+      }
+
+      const isDetailsOpen = dashboardScreen.classList.contains("details-open");
+      if (isDetailsOpen) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          closeDetailsDrawer();
+        } else if (e.key === "ArrowUp" && psDetailsScroll.scrollTop <= 16) {
+          e.preventDefault();
+          closeDetailsDrawer();
+        }
+        return;
+      }
+
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        openSystemMenu();
+      } else if (e.key === "ArrowRight") {
         e.preventDefault();
         selectCardByIndex(Math.min(selectedIndex + 1, cardElements.length - 1));
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         selectCardByIndex(Math.max(selectedIndex - 1, 0));
+      } else if (e.key === "ArrowDown") {
+        const cur = libraryItems[selectedIndex];
+        if (cur && (cur.kind === "character" || cur.kind === "world")) {
+          e.preventDefault();
+          openDetailsDrawer(cur);
+        }
       } else if (e.key === "Enter") {
         e.preventDefault();
         activateSelectedItem();
       }
     });
+  }
+
+  // =========================================================================
+  // 7B. PS4 Vertical Dive-Down Details Drawer
+  // =========================================================================
+  function initDetailsDrawerControls() {
+    if (btnDiveDetails) {
+      btnDiveDetails.addEventListener("click", () => {
+        const item = libraryItems[selectedIndex];
+        if (item && (item.kind === "character" || item.kind === "world")) {
+          openDetailsDrawer(item);
+        }
+      });
+    }
+
+    if (btnDiveUp) {
+      btnDiveUp.addEventListener("click", () => closeDetailsDrawer());
+    }
+
+    if (btnDetailsLaunch) {
+      btnDetailsLaunch.addEventListener("click", () => {
+        if (activeDetailsItem) startLaunchFlow(activeDetailsItem);
+      });
+    }
+
+    if (btnDetailsNewSave) {
+      btnDetailsNewSave.addEventListener("click", async () => {
+        if (!activeDetailsItem) return;
+        let personas = [];
+        try {
+          const res = await fetch("/api/v1/user-personas");
+          if (res.ok) personas = await res.json();
+        } catch {}
+        const persona = personas.find((p) => p.is_default) || personas[0] || { id: null, name: "Player" };
+        const res = await fetch("/api/v1/conversations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: activeDetailsItem.kind === "world" ? "world" : "character",
+            character_id: activeDetailsItem.kind === "character" ? activeDetailsItem.id : null,
+            world_id: activeDetailsItem.kind === "world" ? activeDetailsItem.id : null,
+            user_persona_id: persona.id || null,
+            title: `${activeDetailsItem.title} — New Story`,
+          }),
+        });
+        if (res.ok) {
+          const created = await res.json();
+          closeDetailsDrawer(true);
+          openChatSession(created.id, activeDetailsItem, persona);
+        }
+      });
+    }
+
+    if (btnDetailsRemove) {
+      btnDetailsRemove.addEventListener("click", async () => {
+        if (activeDetailsItem) {
+          await removeLibraryItem(activeDetailsItem);
+        }
+      });
+    }
+  }
+
+  async function openDetailsDrawer(item) {
+    activeDetailsItem = item;
+    triggerWaveSurge(0.7, 1);
+
+    // Populate Hero
+    if (item.cover) {
+      detailsHeroPoster.src = item.cover;
+      detailsHeroPoster.classList.remove("hidden");
+    } else {
+      detailsHeroPoster.classList.add("hidden");
+    }
+    detailsHeroType.textContent = item.typeLabel;
+    detailsHeroTitle.textContent = item.title;
+    btnDetailsLaunch.textContent = item.actionLabel;
+
+    const raw = item.raw || {};
+    const isWorld = item.kind === "world";
+
+    // Populate Overview & Lore Cards
+    detailsOverviewHeading.textContent = isWorld ? "World Lore & Rules" : "Overview & Persona";
+    detailsPromptLabel.textContent = isWorld ? "World Description" : "Core Backstory & System Prompt";
+    detailsPromptText.textContent = isWorld
+      ? (raw.description || item.desc || "No description provided.")
+      : (raw.system_prompt || item.desc || "No backstory provided.");
+
+    // Traits / Residents chips
+    detailsTraitsWrap.innerHTML = "";
+    if (isWorld) {
+      const residents = raw.residents || [];
+      detailsTraitsLabel.textContent = residents.length > 0 ? "Notable Residents" : "World Rules";
+      if (residents.length > 0) {
+        detailsTraitsCard.classList.remove("hidden");
+        residents.forEach((r) => {
+          const chip = document.createElement("span");
+          chip.className = "ps-trait-chip";
+          chip.textContent = `${r.name}${r.role_in_world ? ` · ${r.role_in_world}` : ""}`;
+          detailsTraitsWrap.appendChild(chip);
+        });
+      } else if (raw.world_rules) {
+        detailsTraitsCard.classList.remove("hidden");
+        const p = document.createElement("p");
+        p.className = "ps-info-text";
+        p.textContent = raw.world_rules;
+        detailsTraitsWrap.appendChild(p);
+      } else {
+        detailsTraitsCard.classList.add("hidden");
+      }
+
+      if (raw.narrator_prompt || (residents.length > 0 && raw.world_rules)) {
+        detailsExtraCard.classList.remove("hidden");
+        detailsExtraLabel.textContent = "Narrator Style & Rules";
+        detailsExtraText.textContent = [raw.world_rules, raw.narrator_prompt].filter(Boolean).join("\n\n");
+      } else {
+        detailsExtraCard.classList.add("hidden");
+      }
+    } else {
+      const traitsStr = (raw.personality_traits || "").trim();
+      const traits = traitsStr
+        ? traitsStr.split(",").map((t) => t.trim()).filter(Boolean)
+        : [];
+      detailsTraitsLabel.textContent = "Personality Traits";
+      if (traits.length > 0) {
+        detailsTraitsCard.classList.remove("hidden");
+        traits.forEach((t) => {
+          const chip = document.createElement("span");
+          chip.className = "ps-trait-chip";
+          chip.textContent = t;
+          detailsTraitsWrap.appendChild(chip);
+        });
+      } else {
+        detailsTraitsCard.classList.add("hidden");
+      }
+
+      if (raw.scenario || raw.first_mes) {
+        detailsExtraCard.classList.remove("hidden");
+        detailsExtraLabel.textContent = raw.scenario ? "Starting Scenario" : "Opening Message";
+        detailsExtraText.textContent = [raw.scenario, raw.first_mes].filter(Boolean).join("\n\n");
+      } else {
+        detailsExtraCard.classList.add("hidden");
+      }
+    }
+
+    // Show drawer smoothly
+    psDetailsScroll.scrollTop = 0;
+    psDetailsSheet.setAttribute("aria-hidden", "false");
+    dashboardScreen.classList.add("details-open");
+
+    // Fetch live Story Saves for this Character / World
+    detailsSavesGrid.innerHTML = `<div class="ps-save-empty">Loading saves...</div>`;
+    detailsHeroStats.innerHTML = "";
+    try {
+      const param = isWorld
+        ? `world_id=${encodeURIComponent(item.id)}`
+        : `character_id=${encodeURIComponent(item.id)}`;
+      const res = await fetch(`/api/v1/conversations?${param}`);
+      const saves = res.ok ? await res.json() : [];
+      detailsSavesCount.textContent = String(saves.length);
+
+      const totalMsgs = saves.reduce((acc, s) => acc + (s.message_count || 0), 0);
+      detailsHeroStats.innerHTML = `
+        <span class="ps-stat-pill">${saves.length} ${saves.length === 1 ? "Save" : "Saves"}</span>
+        <span class="ps-stat-pill">${totalMsgs} ${totalMsgs === 1 ? "Message" : "Messages"}</span>
+        ${raw.created_at ? `<span class="ps-stat-pill">Added ${escapeHtml(String(raw.created_at).slice(0, 10))}</span>` : ""}
+      `;
+
+      detailsSavesGrid.innerHTML = "";
+      if (saves.length === 0) {
+        detailsSavesGrid.innerHTML = `
+          <div class="ps-save-empty">
+            No story saves yet. Click <strong>New Storyline</strong> or <strong>Launch</strong> to start your first chapter.
+          </div>
+        `;
+      } else {
+        saves.forEach((s) => {
+          const tile = document.createElement("div");
+          tile.className = "ps-save-tile";
+          const updatedLabel = s.updated_at ? String(s.updated_at).slice(0, 16) : "";
+          tile.innerHTML = `
+            <div class="ps-save-tile-top">
+              <div class="ps-save-tile-title">${escapeHtml(s.title)}</div>
+              <div class="ps-save-tile-meta">${s.message_count || 0} msgs · Playing as ${escapeHtml(s.player_name || "Player")}</div>
+            </div>
+            <div class="ps-save-tile-preview">${escapeHtml(s.last_message || "Empty storyline — click to enter.")}</div>
+            <div class="ps-save-tile-footer">
+              <span class="ps-save-tile-date">${escapeHtml(updatedLabel)}</span>
+              <div class="ps-save-tile-actions">
+                <button type="button" class="ps-save-mini-btn resume">Resume</button>
+                <button type="button" class="ps-save-mini-btn btn-tile-rename">Rename</button>
+                <button type="button" class="ps-save-mini-btn danger btn-tile-delete">Delete</button>
+              </div>
+            </div>
+          `;
+          tile.addEventListener("click", () => {
+            closeDetailsDrawer(true);
+            openChatSession(s.id, item, { id: s.user_persona_id || null, name: s.player_name || "Player" });
+          });
+          tile.querySelector(".btn-tile-rename").addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            const nextTitle = prompt("Rename story save:", s.title);
+            if (!nextTitle || !nextTitle.trim()) return;
+            await fetch(`/api/v1/conversations/${encodeURIComponent(s.id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title: nextTitle.trim() }),
+            });
+            openDetailsDrawer(item);
+          });
+          tile.querySelector(".btn-tile-delete").addEventListener("click", async (ev) => {
+            ev.stopPropagation();
+            await fetch(`/api/v1/conversations/${encodeURIComponent(s.id)}`, { method: "DELETE" });
+            openDetailsDrawer(item);
+          });
+          detailsSavesGrid.appendChild(tile);
+        });
+      }
+
+      // Render Mind Drawer Snapshot (Pinned Anchors & Chronicles across saves)
+      const allAnchors = [];
+      const allEpisodes = [];
+      saves.forEach((s) => {
+        (s.anchors || []).forEach((a) => allAnchors.push({ ...a, saveTitle: s.title }));
+        (s.episodes || []).forEach((ep) => allEpisodes.push({ ...ep, saveTitle: s.title }));
+      });
+      if (detailsMemoryCard && detailsMemoryList) {
+        detailsMemoryList.innerHTML = "";
+        if (allAnchors.length === 0 && allEpisodes.length === 0) {
+          detailsMemoryCard.classList.add("hidden");
+        } else {
+          detailsMemoryCard.classList.remove("hidden");
+          allAnchors.slice(0, 4).forEach((a) => {
+            const row = document.createElement("div");
+            row.className = "ps-memory-row";
+            row.innerHTML = `<span class="ps-memory-tag">Anchor</span>${escapeHtml(a.fact)}`;
+            detailsMemoryList.appendChild(row);
+          });
+          allEpisodes.slice(0, 2).forEach((ep) => {
+            const row = document.createElement("div");
+            row.className = "ps-memory-row";
+            row.innerHTML = `<span class="ps-memory-tag">Ch.${ep.chapter_index}</span>${escapeHtml(ep.summary)}`;
+            detailsMemoryList.appendChild(row);
+          });
+        }
+      }
+    } catch (err) {
+      detailsSavesGrid.innerHTML = `<div class="ps-save-empty">Could not load saves.</div>`;
+    }
+  }
+
+  function closeDetailsDrawer(silent = false) {
+    if (!dashboardScreen.classList.contains("details-open")) return;
+    if (!silent) triggerWaveSurge(0.65, -1);
+    dashboardScreen.classList.remove("details-open");
+    psDetailsSheet.setAttribute("aria-hidden", "true");
+    activeDetailsItem = null;
+  }
+
+  // =========================================================================
+  // 7C. Character & World Creator Studio
+  // =========================================================================
+  function initCreatorControls() {
+    if (!creatorForm) return;
+
+    btnCreatorBack.addEventListener("click", () => showDashboard(true));
+
+    function updateCreatorPreview() {
+      const nameVal = creatorName.value.trim();
+      const defaultTitle = creatorState.kind === "world" ? "Untitled World" : "Untitled Character";
+      creatorPreviewTitle.textContent = nameVal || defaultTitle;
+      const initials = (nameVal || (creatorState.kind === "world" ? "WD" : "UC")).slice(0, 2).toUpperCase();
+      creatorPreviewInitials.textContent = initials;
+
+      if (creatorState.coverDataUrl) {
+        creatorPreviewCard.classList.add("has-cover");
+        creatorPreviewImg.src = creatorState.coverDataUrl;
+        creatorPreviewImg.classList.remove("hidden");
+        creatorPreviewScrim.classList.remove("hidden");
+        creatorPreviewPlaceholder.classList.add("hidden");
+        btnCreatorClearCover.classList.remove("hidden");
+      } else {
+        creatorPreviewCard.classList.remove("has-cover");
+        creatorPreviewImg.src = "";
+        creatorPreviewImg.classList.add("hidden");
+        creatorPreviewScrim.classList.add("hidden");
+        creatorPreviewPlaceholder.classList.remove("hidden");
+        btnCreatorClearCover.classList.add("hidden");
+      }
+    }
+
+    function setCreatorKind(kind) {
+      creatorState.kind = kind;
+      creatorKindButtons.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.kind === kind);
+      });
+      const isWorld = kind === "world";
+      creatorCharFields.classList.toggle("hidden", isWorld);
+      creatorWorldFields.classList.toggle("hidden", !isWorld);
+      creatorNameLabel.textContent = isWorld ? "World / Situation Name" : "Character Name";
+      creatorName.placeholder = isWorld ? "e.g. Night City — Watson" : "e.g. Judy Alvarez";
+      btnCreatorSubmit.textContent = isWorld ? "Create World" : "Create Character";
+      updateCreatorPreview();
+    }
+
+    creatorKindButtons.forEach((btn) => {
+      btn.addEventListener("click", () => setCreatorKind(btn.dataset.kind));
+    });
+
+    creatorName.addEventListener("input", updateCreatorPreview);
+
+    creatorCoverInput.addEventListener("change", () => {
+      const file = creatorCoverInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        creatorState.coverDataUrl = String(reader.result || "");
+        creatorCoverLabel.textContent = file.name.slice(0, 22);
+        updateCreatorPreview();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    btnCreatorClearCover.addEventListener("click", () => {
+      creatorState.coverDataUrl = null;
+      creatorCoverInput.value = "";
+      creatorCoverLabel.textContent = "Upload Cover Art";
+      updateCreatorPreview();
+    });
+
+    function resetCreatorForm() {
+      creatorForm.reset();
+      creatorState.coverDataUrl = null;
+      creatorCoverInput.value = "";
+      creatorCoverLabel.textContent = "Upload Cover Art";
+      creatorStatusMsg.textContent = "";
+      updateCreatorPreview();
+    }
+
+    btnCreatorReset.addEventListener("click", resetCreatorForm);
+
+    creatorForm.addEventListener("submit", async () => {
+      const name = creatorName.value.trim();
+      if (!name) {
+        creatorStatusMsg.textContent = "Please enter a name first.";
+        creatorName.focus();
+        return;
+      }
+
+      btnCreatorSubmit.disabled = true;
+      creatorStatusMsg.textContent = "Creating...";
+
+      try {
+        const isWorld = creatorState.kind === "world";
+        const endpoint = isWorld ? "/api/v1/worlds" : "/api/v1/characters";
+        const payload = isWorld
+          ? {
+              name,
+              description: creatorWorldDesc.value.trim(),
+              narrator_prompt: creatorNarratorPrompt.value.trim(),
+              world_rules: creatorWorldRules.value.trim(),
+              cover_data_url: creatorState.coverDataUrl,
+            }
+          : {
+              name,
+              personality_traits: creatorTraits.value.trim(),
+              system_prompt: creatorPrompt.value.trim(),
+              scenario: creatorScenario.value.trim(),
+              first_mes: creatorFirstMes.value.trim(),
+              cover_data_url: creatorState.coverDataUrl,
+            };
+
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          creatorStatusMsg.textContent = data.detail || "Failed to create.";
+          btnCreatorSubmit.disabled = false;
+          return;
+        }
+
+        resetCreatorForm();
+        btnCreatorSubmit.disabled = false;
+        await showDashboard(true, data.id);
+      } catch (err) {
+        creatorStatusMsg.textContent = "Network error while saving.";
+        btnCreatorSubmit.disabled = false;
+      }
+    });
+
+    setCreatorKind("character");
   }
 
   // =========================================================================
