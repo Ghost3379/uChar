@@ -307,16 +307,21 @@ _pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
 
 
 def _detect_host_ip() -> str:
-    """Prefer Tailscale 100.x.y.z IP if present, else local LAN IP."""
+    """Prefer Tailscale 100.x.y.z IP, then real LAN (skipping NordVPN 10.5.x.x & loopback)."""
     import socket
     try:
         hostname = socket.gethostname()
         ips = socket.gethostbyname_ex(hostname)[2]
+        # 1. Tailscale CGNAT range (100.64.0.0/10)
         for ip in ips:
             if ip.startswith("100."):
                 return ip
+        # 2. Standard home/office LAN ranges (skip NordLynx 10.5.x.x & link-local 169.254.x.x)
         for ip in ips:
-            if not ip.startswith("127."):
+            if ip.startswith("192.168.") or ip.startswith("172."):
+                return ip
+        for ip in ips:
+            if not ip.startswith("127.") and not ip.startswith("10.5.") and not ip.startswith("169.254."):
                 return ip
     except Exception:
         pass
