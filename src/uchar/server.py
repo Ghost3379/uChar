@@ -297,6 +297,32 @@ class StoreImportRequest(BaseModel):
     topics: list[str] = []
 
 
+class DevicePairRequest(BaseModel):
+    code: str
+    device_name: str = "Android Phone"
+    device_model: str = "Unknown"
+
+
+_pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
+
+
+def _detect_host_ip() -> str:
+    """Prefer Tailscale 100.x.y.z IP if present, else local LAN IP."""
+    import socket
+    try:
+        hostname = socket.gethostname()
+        ips = socket.gethostbyname_ex(hostname)[2]
+        for ip in ips:
+            if ip.startswith("100."):
+                return ip
+        for ip in ips:
+            if not ip.startswith("127."):
+                return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
 # --- UI Route ---
 @app.get("/", response_class=HTMLResponse)
 async def serve_dashboard():
@@ -499,6 +525,87 @@ def apply_system_update():
         "commit": new_commit,
         "message": "Already up to date." if new_commit == old_commit else f"Updated to {new_commit}.",
     }
+
+
+# --- Paired Mobile Devices (uCp Companion App) ---
+@app.get("/api/v1/devices")
+def list_paired_devices():
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id, device_name, device_model, paired_at, last_seen FROM paired_devices ORDER BY paired_at DESC;"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
+@app.post("/api/v1/devices/pair-code")
+def generate_pair_code():
+    """Generate a 5-minute 6-digit pairing code and QR payload for uCp."""
+    import random
+    import socket
+
+    # Purge expired codes
+    now = time.time()
+    for c in [k for k, exp in _pending_pair_codes.items() if exp < now]:
+        _pending_pair_codes.pop(c, None)
+
+    code = f"{random.randint(100000, 999999)}"
+    expires_in = 300
+    _pending_pair_codes[code] = now + expires_in
+
+    host_ip = _detect_host_ip()
+    host_url = f"http://{host_ip}:7777"
+    qr_payload = json.dumps(
+        {
+            "app": "uChar",
+            "host": host_url,
+            "code": code,
+            "hostname": socket.gethostname(),
+        },
+        separators=(",", ":"),
+    )
+    return {
+        "code": code,
+        "host_url": host_url,
+        "expires_in_seconds": expires_in,
+        "qr_payload": qr_payload,
+    }
+
+
+@app.post("/api/v1/devices/pair")
+def pair_mobile_device(req: DevicePairRequest):
+    """Verify 6-digit pairing code scanned by uCp and register device."""
+    import secrets
+    import socket
+
+    code = req.code.strip()
+    expiry = _pending_pair_codes.get(code)
+    if not expiry or expiry < time.time():
+        raise HTTPException(status_code=400, detail="Invalid or expired pairing code.")
+
+    _pending_pair_codes.pop(code, None)
+
+    device_id = f"ucp_{uuid.uuid4().hex[:8]}"
+    token = secrets.token_urlsafe(32)
+
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO paired_devices (id, device_name, device_model, token) VALUES (?, ?, ?, ?);",
+            (device_id, req.device_name.strip() or "Android Phone", req.device_model.strip(), token),
+        )
+
+    return {
+        "status": "paired",
+        "device_id": device_id,
+        "token": token,
+        "host_name": socket.gethostname(),
+    }
+
+
+@app.delete("/api/v1/devices/{device_id}")
+def unpair_device(device_id: str):
+    with get_db() as conn:
+        conn.execute("DELETE FROM paired_devices WHERE id = ?;", (device_id,))
+    return {"status": "unpaired", "id": device_id}
 
 
 # --- Characters & Worlds (Creator Studio) ---

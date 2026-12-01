@@ -2829,4 +2829,73 @@ document.addEventListener("DOMContentLoaded", () => {
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#039;");
   }
+
+  // =========================================================================
+  // 10. uCp Mobile Companion Pairing (Settings -> Devices)
+  // =========================================================================
+  (function initDevicePairing() {
+    const btnGen = document.getElementById("btn-generate-pair-qr");
+    const qrBox = document.getElementById("pair-qr-box");
+    const qrImg = document.getElementById("pair-qr-img");
+    const codeDisp = document.getElementById("pair-code-display");
+    const hostDisp = document.getElementById("pair-host-display");
+    const listEl = document.getElementById("paired-devices-list");
+    if (!btnGen || !listEl) return;
+
+    async function refreshPairedDevices() {
+      try {
+        const res = await fetch("/api/v1/devices");
+        if (!res.ok) return;
+        const devices = await res.json();
+        listEl.innerHTML = "";
+        if (devices.length === 0) {
+          listEl.innerHTML = `<div class="setting-sub">No paired mobile devices yet.</div>`;
+          return;
+        }
+        devices.forEach((d) => {
+          const row = document.createElement("div");
+          row.className = "persona-row";
+          row.innerHTML = `
+            <div>
+              <div class="persona-row-name">${escapeHtml(d.device_name)}</div>
+              <div class="persona-row-bio">${escapeHtml(d.device_model || "Android")} · Paired ${escapeHtml(d.paired_at || "")}</div>
+            </div>
+            <div class="persona-row-actions">
+              <button class="sys-action-btn btn-unpair-dev">Unpair</button>
+            </div>
+          `;
+          row.querySelector(".btn-unpair-dev").addEventListener("click", async () => {
+            await fetch(`/api/v1/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+            refreshPairedDevices();
+          });
+          listEl.appendChild(row);
+        });
+      } catch (err) {
+        console.error("Failed to load paired devices:", err);
+      }
+    }
+
+    btnGen.addEventListener("click", async () => {
+      btnGen.disabled = true;
+      btnGen.textContent = "Generating...";
+      try {
+        const res = await fetch("/api/v1/devices/pair-code", { method: "POST" });
+        if (res.ok) {
+          const data = await res.json();
+          codeDisp.textContent = data.code;
+          hostDisp.textContent = `Host: ${data.host_url}`;
+          qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&data=${encodeURIComponent(data.qr_payload)}`;
+          qrBox.classList.remove("hidden");
+        }
+      } finally {
+        btnGen.disabled = false;
+        btnGen.textContent = "New Code";
+      }
+    });
+
+    const devicesNavBtn = document.querySelector('[data-panel="panel-devices"]');
+    if (devicesNavBtn) {
+      devicesNavBtn.addEventListener("click", refreshPairedDevices);
+    }
+  })();
 });

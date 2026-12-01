@@ -111,6 +111,16 @@ CREATE TABLE IF NOT EXISTS memory_episodes (
     FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
 );
 
+-- 9. Paired Mobile Companion Devices (uCp)
+CREATE TABLE IF NOT EXISTS paired_devices (
+    id TEXT PRIMARY KEY,
+    device_name TEXT NOT NULL,
+    device_model TEXT,
+    token TEXT NOT NULL,
+    paired_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_conversations_mode ON conversations(mode);
 CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);

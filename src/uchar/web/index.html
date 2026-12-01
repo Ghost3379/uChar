@@ -509,11 +509,34 @@
           <h2 class="settings-panel-title">Devices</h2>
           <div class="setting-block">
             <div class="setting-label">Host Machine</div>
-            <div class="setting-sub">Local GPU Engine (NVIDIA RTX 4070) • Listening on port 7777.</div>
+            <div class="setting-sub">Local GPU Engine (NVIDIA RTX 4070) · Listening on port 7777.</div>
           </div>
+
           <div class="setting-block">
-            <div class="setting-label">Mobile Companion Devices</div>
-            <div class="setting-sub">No paired mobile devices yet. Tailscale Android companion pairing will appear here.</div>
+            <div class="setting-row-between">
+              <div>
+                <div class="setting-label">Pair uCp (uChar Portable)</div>
+                <div class="setting-sub">Generate a 5-minute QR code and 6-digit passkey to pair your Android phone.</div>
+              </div>
+              <button type="button" id="btn-generate-pair-qr" class="btn-console-primary btn-compact">Pair Device</button>
+            </div>
+
+            <div id="pair-qr-box" class="hidden" style="margin-top: 20px; display: flex; gap: 22px; align-items: center; padding: 20px; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px;">
+              <img id="pair-qr-img" src="" alt="uCp Pairing QR Code" style="width: 164px; height: 164px; border-radius: 10px; background: #ffffff; padding: 8px;">
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                <div class="detail-type" style="margin: 0;">PAIRING CODE</div>
+                <div id="pair-code-display" style="font-size: 32px; font-weight: 700; letter-spacing: 6px; color: var(--accent-highlight);">------</div>
+                <div id="pair-host-display" class="setting-sub"></div>
+                <div class="setting-sub" style="font-size: 12px;">Scan with the uCp Android app or enter the code manually. Expires in 5 minutes.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-block">
+            <div class="setting-label" style="margin-bottom: 12px;">Paired Mobile Devices</div>
+            <div id="paired-devices-list" class="personas-list">
+              <div class="setting-sub">No paired mobile devices yet.</div>
+            </div>
           </div>
         </section>
 
