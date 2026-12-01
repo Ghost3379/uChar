@@ -303,6 +303,15 @@ class DevicePairRequest(BaseModel):
     device_model: str = "Unknown"
 
 
+class AuthVerifyRequest(BaseModel):
+    passkey: str
+
+
+class AuthChangePasskeyRequest(BaseModel):
+    current_passkey: str
+    new_passkey: str
+
+
 _pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
 
 
@@ -530,6 +539,34 @@ def apply_system_update():
         "commit": new_commit,
         "message": "Already up to date." if new_commit == old_commit else f"Updated to {new_commit}.",
     }
+
+
+# --- Unified Passkey Auth (Synced across PC & Mobile uCp) ---
+def _get_stored_passkey() -> str:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'passkey';").fetchone()
+        return row["value"] if row and row["value"] else "uchar"
+
+
+@app.post("/api/v1/auth/verify")
+def verify_passkey(req: AuthVerifyRequest):
+    return {"valid": req.passkey.strip() == _get_stored_passkey()}
+
+
+@app.post("/api/v1/auth/passkey")
+def change_passkey(req: AuthChangePasskeyRequest):
+    current = req.current_passkey.strip()
+    new_key = req.new_passkey.strip()
+    if current != _get_stored_passkey():
+        raise HTTPException(status_code=403, detail="Current passkey is incorrect.")
+    if len(new_key) < 2:
+        raise HTTPException(status_code=400, detail="New passkey must be at least 2 characters.")
+    with get_db() as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('passkey', ?, CURRENT_TIMESTAMP);",
+            (new_key,),
+        )
+    return {"status": "updated"}
 
 
 # --- Paired Mobile Devices (uCp Companion App) ---

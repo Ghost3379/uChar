@@ -121,6 +121,13 @@ CREATE TABLE IF NOT EXISTS paired_devices (
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 10. System Settings (Synced across PC & Mobile uCp)
+CREATE TABLE IF NOT EXISTS system_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_conversations_mode ON conversations(mode);
 CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);

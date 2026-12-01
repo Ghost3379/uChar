@@ -750,11 +750,28 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  function handleUnlock() {
+  async function handleUnlock() {
     const inputVal = passkeyInput.value.trim();
-    const configuredKey = localStorage.getItem("uchar_passkey") || DEFAULT_PASSKEY;
+    if (!inputVal) return;
 
-    if (inputVal === configuredKey) {
+    let isValid = false;
+    try {
+      const res = await fetch("/api/v1/auth/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passkey: inputVal }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        isValid = Boolean(data.valid);
+      } else {
+        isValid = inputVal === (localStorage.getItem("uchar_passkey") || DEFAULT_PASSKEY);
+      }
+    } catch (_) {
+      isValid = inputVal === (localStorage.getItem("uchar_passkey") || DEFAULT_PASSKEY);
+    }
+
+    if (isValid) {
       loginError.textContent = "";
       passkeyInput.value = "";
       sessionStorage.setItem("uchar_unlocked", "true");
@@ -1255,25 +1272,34 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
 
-    // Passkey change form
-    formChangePasskey.addEventListener("submit", () => {
+    // Passkey change form (synced to server DB for both PC & uCp mobile)
+    formChangePasskey.addEventListener("submit", async () => {
       const current = inputCurrentPass.value.trim();
       const next = inputNewPass.value.trim();
-      const configuredKey = localStorage.getItem("uchar_passkey") || DEFAULT_PASSKEY;
 
-      if (current !== configuredKey) {
-        passkeyStatusMsg.textContent = "Current passkey is incorrect.";
-        return;
-      }
       if (next.length < 2) {
         passkeyStatusMsg.textContent = "New passkey must be at least 2 characters.";
         return;
       }
 
-      localStorage.setItem("uchar_passkey", next);
-      inputCurrentPass.value = "";
-      inputNewPass.value = "";
-      passkeyStatusMsg.textContent = "Passkey updated.";
+      try {
+        const res = await fetch("/api/v1/auth/passkey", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ current_passkey: current, new_passkey: next }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          passkeyStatusMsg.textContent = data.detail || "Current passkey is incorrect.";
+          return;
+        }
+        localStorage.setItem("uchar_passkey", next);
+        inputCurrentPass.value = "";
+        inputNewPass.value = "";
+        passkeyStatusMsg.textContent = "Passkey updated across PC and mobile devices.";
+      } catch (_) {
+        passkeyStatusMsg.textContent = "Failed to reach server.";
+      }
     });
   }
 
