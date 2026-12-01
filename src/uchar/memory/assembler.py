@@ -158,7 +158,7 @@ class ContextAssembler:
             raise ValueError("Character ID missing for character mode conversation.")
 
         cursor.execute(
-            "SELECT name, system_prompt, personality_traits FROM characters WHERE id = ?;",
+            "SELECT name, system_prompt, personality_traits, scenario FROM characters WHERE id = ?;",
             (character_id,),
         )
         char = cursor.fetchone()
@@ -172,6 +172,9 @@ class ContextAssembler:
 
         if char["personality_traits"]:
             sections.append(f"Personality Traits: {char['personality_traits'].strip()}")
+
+        if char["scenario"] and char["scenario"].strip():
+            sections.append(f"[Scenario]\n{char['scenario'].strip()}")
 
         if anchors:
             sections.append(

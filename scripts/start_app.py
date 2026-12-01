@@ -1,27 +1,62 @@
-"""Launcher for the uChar PlayStation Cyberpunk Web Platform."""
+"""Unified Supervisor Launcher for uChar Console OS & RTX 4070 Inference Engine.
 
+Manages both:
+  1. llama-server.exe (port 8080, RTX 4070 CUDA offload)
+  2. uvicorn uchar.server:app (port 7777, PlayStation 3-Tier Console UI)
+
+Supports clean in-UI Restart (exit code 42) and Shutdown (exit code 0)
+without ever touching the host PC's OS power state.
+"""
+
+import os
 import sys
+import time
+import urllib.request
 import subprocess
-import uvicorn
 from pathlib import Path
 
-# Add src to sys.path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR / "src"))
 
 from uchar.config import DB_PATH, MODELS_DIR
 
+LLAMA_EXE = Path("U:/bin/llama-server.exe")
+DEFAULT_MODEL = "Llama-3.1-8B-Stheno-v3.4.Q4_K_M.gguf"
+RESTART_EXIT_CODE = 42
 
-def main() -> None:
-    print("=" * 65)
-    print("  uChar • Sovereign AI Platform (PlayStation Console OS)")
-    print("=" * 65)
-    print("Starting uChar Dashboard Daemon...")
-    print("  • Web Dashboard : http://localhost:7777")
-    print("  • Remote/Mobile : Accessible via Tailscale IP on port 7777")
-    print("  • Inference API : Connected to http://127.0.0.1:8080 (RTX 4070)")
-    print("  • Database      : U:\\data\\uchar.db")
-    print("=" * 65)
-    print("Press Ctrl+C to stop the dashboard.\n")
+
+def is_llama_online(port: int = 8080) -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=1.0) as res:
+            return res.status == 200
+    except Exception:
+        return False
+
+
+def ensure_llama_server(model_name: str = DEFAULT_MODEL, port: int = 8080) -> subprocess.Popen | None:
+    if is_llama_online(port):
+        print(f"  • Inference API : Already online on http://127.0.0.1:{port}")
+        return None
+
+    model_path = MODELS_DIR / model_name
+    if not LLAMA_EXE.exists() or not model_path.exists():
+        print("  • Inference API : Standby (llama-server.exe or model not found)")
+        return None
+
+    print(f"  • Inference API : Starting {model_path.name} on RTX 4070 (port {port})...")
+    cmd = [
+        str(LLAMA_EXE),
+        "-m", str(model_path),
+        "-c", "8192",
+        "-ngl", "99",
+        "--port", str(port),
+        "--host", "127.0.0.1",
+    ]
+    return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def run_uvicorn_worker() -> None:
+    import uvicorn
 
     uvicorn.run(
         "uchar.server:app",
@@ -30,6 +65,48 @@ def main() -> None:
         log_level="info",
         reload=False,
     )
+
+
+def main() -> None:
+    # Child worker mode
+    if "--worker" in sys.argv:
+        run_uvicorn_worker()
+        return
+
+    print("=" * 65)
+    print("  uChar • Sovereign AI Platform (PlayStation Console OS)")
+    print("=" * 65)
+    print("  • Web Dashboard : http://localhost:7777")
+    print("  • Remote/Mobile : Accessible via Tailscale IP on port 7777")
+    print(f"  • Database      : {DB_PATH}")
+    print("=" * 65)
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(ROOT_DIR / "src") + os.pathsep + env.get("PYTHONPATH", "")
+
+    try:
+        while True:
+            llama_proc = ensure_llama_server()
+
+            web_proc = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--worker"],
+                cwd=str(ROOT_DIR),
+                env=env,
+            )
+            exit_code = web_proc.wait()
+
+            if llama_proc is not None and llama_proc.poll() is None:
+                llama_proc.terminate()
+
+            if exit_code == RESTART_EXIT_CODE:
+                print("\n[uChar Supervisor] Restart requested — relaunching AI & Web Server...\n")
+                time.sleep(0.8)
+                continue
+
+            print(f"\n[uChar Supervisor] uChar server stopped cleanly (exit code {exit_code}). Host PC untouched.")
+            break
+    except KeyboardInterrupt:
+        print("\n[uChar Supervisor] Stopping uChar...")
 
 
 if __name__ == "__main__":

@@ -1,34 +1,57 @@
 """FastAPI daemon for uChar.
 
-Serves the PlayStation Console UI, live Chub.ai Discover Store integration,
-Character Card V2 PNG parsing, REST APIs, and SSE token streaming.
+Serves the PlayStation 3-Tier Console UI, Creator Studio, live Chub.ai Discover Store,
+Character Card V2 PNG parsing, Storage & Update Managers, AI/Server Power Controls,
+and SSE token streaming.
 """
 
 from pathlib import Path
 from typing import Any
 import base64
+import datetime
 import json
+import os
 import re
+import shutil
 import struct
+import subprocess
+import threading
+import time
 import urllib.parse
 import urllib.request
 import uuid
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from uchar.config import AVATARS_DIR, DB_PATH, ensure_directories
-from uchar.db.database import get_db
+from uchar.config import (
+    AVATARS_DIR,
+    BASE_STORAGE,
+    CACHE_DIR,
+    DATA_DIR,
+    DB_PATH,
+    MODELS_DIR,
+    WORLDS_DIR,
+    ensure_directories,
+)
+from uchar.db.database import get_db, init_db
 from uchar.memory.assembler import ContextAssembler
 from uchar.memory.mind_drawer import MindDrawerManager
 from uchar.inference.engine import InferenceEngine
 
 ensure_directories()
+init_db()
 
-app = FastAPI(title="uChar Sovereign AI Platform", version="0.2.0")
+APP_VERSION = "v0.3.0"
+REPO_URL = "https://github.com/Ghost3379/uChar"
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+SERVER_START_TIME = time.time()
+RESTART_EXIT_CODE = 42
+
+app = FastAPI(title="uChar Sovereign AI Platform", version=APP_VERSION)
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,6 +78,114 @@ BROWSER_UA = (
     "Chrome/122.0.0.0 Safari/537.36"
 )
 
+_vram_cache: dict[str, Any] = {"ts": 0.0, "used_mb": 0, "total_mb": 12282}
+
+
+# --- Helpers ---
+def _run_git(args: list[str], timeout: int = 10) -> tuple[int, str, str]:
+    try:
+        res = subprocess.run(
+            ["git", *args],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return res.returncode, res.stdout.strip(), res.stderr.strip()
+    except Exception as e:
+        return 1, "", str(e)
+
+
+def _get_git_info() -> tuple[str, str]:
+    rc_c, commit, _ = _run_git(["rev-parse", "--short", "HEAD"], timeout=4)
+    rc_b, branch, _ = _run_git(["rev-parse", "--abbrev-ref", "HEAD"], timeout=4)
+    return (commit if rc_c == 0 and commit else "unknown"), (branch if rc_b == 0 and branch else "main")
+
+
+def _get_vram_info() -> tuple[int, int]:
+    now = time.time()
+    if now - _vram_cache["ts"] < 10.0:
+        return int(_vram_cache["used_mb"]), int(_vram_cache["total_mb"])
+    try:
+        res = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            first_line = res.stdout.strip().splitlines()[0]
+            used_s, total_s = [p.strip() for p in first_line.split(",")[:2]]
+            _vram_cache["used_mb"] = int(float(used_s))
+            _vram_cache["total_mb"] = int(float(total_s))
+            _vram_cache["ts"] = now
+    except Exception:
+        pass
+    return int(_vram_cache["used_mb"]), int(_vram_cache["total_mb"])
+
+
+def _dir_size_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    total = 0
+    for p in path.rglob("*"):
+        if p.is_file():
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def _save_data_url_to_avatars(data_url: str | None, slug_prefix: str) -> str:
+    """Decode a base64 data:image/* URL and save it into AVATARS_DIR."""
+    if not data_url or not data_url.startswith("data:image/"):
+        return ""
+    try:
+        header, b64_payload = data_url.split(",", 1)
+        mime_match = re.match(r"data:image/([a-zA-Z0-9.+-]+);base64", header)
+        subtype = (mime_match.group(1).lower() if mime_match else "png")
+        ext = ".png"
+        if "jpeg" in subtype or "jpg" in subtype:
+            ext = ".jpg"
+        elif "webp" in subtype:
+            ext = ".webp"
+
+        img_bytes = base64.b64decode(b64_payload)
+        filename = f"{slug_prefix}{ext}"
+        (AVATARS_DIR / filename).write_bytes(img_bytes)
+        return f"/avatars/{filename}"
+    except Exception:
+        return ""
+
+
+def _safe_unlink_avatar(avatar_path: str | None) -> bool:
+    if not avatar_path or not avatar_path.startswith("/avatars/"):
+        return False
+    target = (AVATARS_DIR / Path(avatar_path).name).resolve()
+    if target.parent == AVATARS_DIR.resolve() and target.exists():
+        target.unlink(missing_ok=True)
+        return True
+    return False
+
+
+def _stop_llama_server_only() -> None:
+    """Terminate ONLY the local llama-server.exe AI process. Never touch the host OS."""
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/IM", "llama-server.exe", "/F"],
+                capture_output=True,
+                timeout=5,
+            )
+        except Exception:
+            pass
+    else:
+        try:
+            subprocess.run(["pkill", "-f", "llama-server"], capture_output=True, timeout=5)
+        except Exception:
+            pass
+
 
 # --- PNG Character Card V2 Parser ---
 def parse_png_character_card(png_bytes: bytes) -> dict[str, Any]:
@@ -79,12 +210,13 @@ def parse_png_character_card(png_bytes: bytes) -> dict[str, Any]:
     raise ValueError("No embedded 'chara' metadata chunk found in this PNG.")
 
 
-def build_system_prompt_from_card(card: dict[str, Any], fallback_name: str, fallback_desc: str = "") -> tuple[str, str, str]:
-    """Convert V2 character card fields into (name, system_prompt, personality_traits)."""
+def build_card_fields(card: dict[str, Any], fallback_name: str, fallback_desc: str = "") -> tuple[str, str, str, str, str]:
+    """Convert V2 character card fields into (name, system_prompt, personality_traits, scenario, first_mes)."""
     name = (card.get("name") or fallback_name or "Unnamed Character").strip()
     desc = (card.get("description") or fallback_desc or "").strip()
     personality = (card.get("personality") or "").strip()
     scenario = (card.get("scenario") or "").strip()
+    first_mes = (card.get("first_mes") or "").strip()
     sys_prompt = (card.get("system_prompt") or "").strip()
 
     parts = []
@@ -92,12 +224,10 @@ def build_system_prompt_from_card(card: dict[str, Any], fallback_name: str, fall
         parts.append(sys_prompt)
     if desc:
         parts.append(desc)
-    if scenario:
-        parts.append(f"Scenario: {scenario}")
 
     combined_prompt = "\n\n".join(parts) if parts else f"You are {name}."
     traits = personality if personality else ", ".join(card.get("tags", [])[:6])
-    return name, combined_prompt, traits
+    return name, combined_prompt, traits, scenario, first_mes
 
 
 # --- Pydantic Models ---
@@ -107,6 +237,23 @@ class ChatStreamRequest(BaseModel):
     temperature: float = 0.85
     max_tokens: int = 320
     regenerate: bool = False
+
+
+class CreateCharacterRequest(BaseModel):
+    name: str
+    personality_traits: str = ""
+    system_prompt: str = ""
+    scenario: str = ""
+    first_mes: str = ""
+    cover_data_url: str | None = None
+
+
+class CreateWorldRequest(BaseModel):
+    name: str
+    description: str = ""
+    narrator_prompt: str = ""
+    world_rules: str = ""
+    cover_data_url: str | None = None
 
 
 class CreateConversationRequest(BaseModel):
@@ -160,29 +307,245 @@ async def serve_dashboard():
         return HTMLResponse(f.read())
 
 
-# --- System Telemetry ---
+# --- System Telemetry, Power, Storage & Updates ---
 @app.get("/api/v1/system/status")
 def get_system_status():
     server_online = engine._is_server_available()
+    used_mb, total_mb = _get_vram_info()
+    commit, branch = _get_git_info()
     return {
         "status": "online" if server_online else "standby",
         "gpu": "RTX 4070",
-        "vram_total_mb": 12282,
+        "vram_total_mb": total_mb,
+        "vram_used_mb": used_mb,
         "model": engine.model_path.name,
         "context_window": engine.n_ctx,
+        "uptime_seconds": int(time.time() - SERVER_START_TIME),
+        "version": APP_VERSION,
+        "commit": commit,
+        "branch": branch,
+        "repo_url": REPO_URL,
     }
 
 
-# --- Characters & Worlds ---
+@app.post("/api/v1/system/restart")
+def system_restart():
+    """Restart ONLY the local AI inference engine and uChar web server (never the host PC)."""
+    def _do_restart():
+        time.sleep(0.5)
+        _stop_llama_server_only()
+        os._exit(RESTART_EXIT_CODE)
+
+    threading.Thread(target=_do_restart, daemon=True).start()
+    return {"status": "restarting", "scope": "ai_and_server"}
+
+
+@app.post("/api/v1/system/shutdown")
+def system_shutdown():
+    """Shut down ONLY the local AI inference engine and uChar web server (never the host PC)."""
+    def _do_shutdown():
+        time.sleep(0.5)
+        _stop_llama_server_only()
+        os._exit(0)
+
+    threading.Thread(target=_do_shutdown, daemon=True).start()
+    return {"status": "shutdown", "scope": "ai_and_server"}
+
+
+@app.get("/api/v1/system/storage")
+def get_system_storage():
+    """Inspect real U:\\ disk usage and uChar directory breakdown."""
+    usage = shutil.disk_usage(BASE_STORAGE)
+    drive_total_gb = round(usage.total / (1024 ** 3), 2)
+    free_gb = round(usage.free / (1024 ** 3), 2)
+
+    models_bytes = _dir_size_bytes(MODELS_DIR)
+    avatars_bytes = _dir_size_bytes(AVATARS_DIR) + _dir_size_bytes(WORLDS_DIR)
+    db_bytes = _dir_size_bytes(DATA_DIR)
+    cache_bytes = _dir_size_bytes(CACHE_DIR)
+
+    used_by_uchar_gb = round((models_bytes + avatars_bytes + db_bytes + cache_bytes) / (1024 ** 3), 2)
+
+    gguf_files = list(MODELS_DIR.glob("*.gguf")) if MODELS_DIR.exists() else []
+    if gguf_files:
+        primary_name = gguf_files[0].name
+        model_detail = f"{primary_name} ({len(gguf_files)} model{'s' if len(gguf_files) != 1 else ''})"
+    else:
+        model_detail = "No GGUF models found"
+
+    with get_db() as conn:
+        c_count = conn.execute("SELECT COUNT(*) FROM characters;").fetchone()[0]
+        w_count = conn.execute("SELECT COUNT(*) FROM worlds;").fetchone()[0]
+        p_count = conn.execute("SELECT COUNT(*) FROM user_personas;").fetchone()[0]
+        conv_count = conn.execute("SELECT COUNT(*) FROM conversations;").fetchone()[0]
+        msg_count = conn.execute("SELECT COUNT(*) FROM messages;").fetchone()[0]
+        anc_count = conn.execute("SELECT COUNT(*) FROM memory_anchors;").fetchone()[0]
+
+    return {
+        "mount": str(BASE_STORAGE),
+        "drive_total_gb": drive_total_gb,
+        "used_by_uchar_gb": used_by_uchar_gb,
+        "free_gb": free_gb,
+        "breakdown": [
+            {
+                "id": "models",
+                "label": "AI Models (GGUF)",
+                "detail": model_detail,
+                "size_mb": round(models_bytes / (1024 ** 2), 1),
+                "color": "#38bdf8",
+            },
+            {
+                "id": "avatars",
+                "label": "Character Cards & Avatars",
+                "detail": f"{c_count} characters · {w_count} worlds · {p_count} personas",
+                "size_mb": round(avatars_bytes / (1024 ** 2), 1),
+                "color": "#a855f7",
+            },
+            {
+                "id": "database",
+                "label": "SQLite Chats & 3-Tier Memory",
+                "detail": f"{conv_count} story saves · {msg_count} messages · {anc_count} anchors",
+                "size_mb": round(db_bytes / (1024 ** 2), 1),
+                "color": "#10b981",
+            },
+            {
+                "id": "cache",
+                "label": "KV Prompt & Temporary Cache",
+                "detail": "Safe to clear anytime without losing chats",
+                "size_mb": round(cache_bytes / (1024 ** 2), 1),
+                "color": "#f59e0b",
+            },
+        ],
+    }
+
+
+@app.post("/api/v1/system/storage/clear-cache")
+def clear_system_cache():
+    """Safely delete temporary files inside CACHE_DIR only."""
+    freed_bytes = 0
+    if CACHE_DIR.exists():
+        for item in list(CACHE_DIR.iterdir()):
+            try:
+                if item.is_file() or item.is_symlink():
+                    freed_bytes += item.stat().st_size
+                    item.unlink(missing_ok=True)
+                elif item.is_dir():
+                    freed_bytes += _dir_size_bytes(item)
+                    shutil.rmtree(item, ignore_errors=True)
+            except OSError:
+                pass
+    return {"status": "cleared", "freed_mb": round(freed_bytes / (1024 ** 2), 2)}
+
+
+@app.get("/api/v1/system/update/check")
+def check_system_update():
+    """Fetch origin and compare HEAD against origin/main."""
+    current_commit, branch = _get_git_info()
+    rc_fetch, _, err_fetch = _run_git(["fetch", "origin"], timeout=10)
+    if rc_fetch != 0:
+        raise HTTPException(status_code=502, detail=f"Git fetch failed: {err_fetch}")
+
+    rc_lat, latest_commit, _ = _run_git(["rev-parse", "--short", f"origin/{branch}"], timeout=5)
+    if rc_lat != 0 or not latest_commit:
+        latest_commit = current_commit
+
+    _, log_out, _ = _run_git(["log", f"HEAD..origin/{branch}", "--pretty=format:%s"], timeout=5)
+    changelog = [line.strip() for line in log_out.splitlines() if line.strip()]
+    update_available = (latest_commit != current_commit) and len(changelog) > 0
+
+    return {
+        "current_version": APP_VERSION,
+        "latest_version": APP_VERSION if not update_available else f"{APP_VERSION}+",
+        "current_commit": current_commit,
+        "latest_commit": latest_commit,
+        "branch": branch,
+        "repo_url": REPO_URL,
+        "update_available": update_available,
+        "checked_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "changelog": changelog,
+    }
+
+
+@app.post("/api/v1/system/update/apply")
+def apply_system_update():
+    """Fast-forward pull from origin/main if working tree is clean."""
+    _, dirty, _ = _run_git(["status", "--porcelain"], timeout=5)
+    if dirty:
+        raise HTTPException(
+            status_code=409,
+            detail="Working tree has local uncommitted changes. Commit or stash them before updating.",
+        )
+
+    old_commit, branch = _get_git_info()
+    rc_pull, out_pull, err_pull = _run_git(["pull", "--ff-only", "origin", branch], timeout=25)
+    if rc_pull != 0:
+        raise HTTPException(status_code=409, detail=f"Git pull failed: {err_pull or out_pull}")
+
+    new_commit, _ = _get_git_info()
+
+    # Check if pyproject.toml or uv.lock changed; if so run uv sync
+    if new_commit != old_commit:
+        _, diff_files, _ = _run_git(["diff", "--name-only", old_commit, new_commit], timeout=5)
+        changed = set(diff_files.splitlines())
+        if "pyproject.toml" in changed or "uv.lock" in changed:
+            try:
+                subprocess.run(["uv", "sync"], cwd=str(REPO_ROOT), capture_output=True, timeout=60)
+            except Exception:
+                pass
+
+    return {
+        "status": "updated",
+        "version": APP_VERSION,
+        "commit": new_commit,
+        "message": "Already up to date." if new_commit == old_commit else f"Updated to {new_commit}.",
+    }
+
+
+# --- Characters & Worlds (Creator Studio) ---
 @app.get("/api/v1/characters")
 def list_characters():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, name, avatar_path, system_prompt, personality_traits, created_at "
+            "SELECT id, name, avatar_path, system_prompt, personality_traits, scenario, first_mes, created_at "
             "FROM characters ORDER BY created_at DESC;"
         )
         return [dict(r) for r in cursor.fetchall()]
+
+
+@app.post("/api/v1/characters", status_code=status.HTTP_201_CREATED)
+def create_character(req: CreateCharacterRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Character name cannot be empty.")
+
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", name.lower())[:32] or "character"
+    char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
+    avatar_path = _save_data_url_to_avatars(req.cover_data_url, char_id)
+    sys_prompt = req.system_prompt.strip() or f"You are {name}."
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO characters (id, name, avatar_path, system_prompt, personality_traits, scenario, first_mes)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                char_id,
+                name,
+                avatar_path,
+                sys_prompt,
+                req.personality_traits.strip(),
+                req.scenario.strip(),
+                req.first_mes.strip(),
+            ),
+        )
+        row = conn.execute(
+            "SELECT id, name, avatar_path, system_prompt, personality_traits, scenario, first_mes, created_at "
+            "FROM characters WHERE id = ?;",
+            (char_id,),
+        ).fetchone()
+    return dict(row)
 
 
 @app.delete("/api/v1/characters/{char_id}")
@@ -194,15 +557,7 @@ def delete_character(char_id: str):
             avatar_path = row["avatar_path"]
         conn.execute("DELETE FROM characters WHERE id = ?;", (char_id,))
 
-    # Actually delete the PNG avatar file from U:\avatars
-    deleted_file = False
-    if avatar_path and avatar_path.startswith("/avatars/"):
-        filename = Path(avatar_path).name
-        target_file = (AVATARS_DIR / filename).resolve()
-        if target_file.parent == AVATARS_DIR.resolve() and target_file.exists():
-            target_file.unlink(missing_ok=True)
-            deleted_file = True
-
+    deleted_file = _safe_unlink_avatar(avatar_path)
     return {"status": "deleted", "id": char_id, "avatar_file_deleted": deleted_file}
 
 
@@ -227,6 +582,49 @@ def list_worlds():
             )
             w["residents"] = [dict(r) for r in cursor.fetchall()]
         return worlds
+
+
+@app.post("/api/v1/worlds", status_code=status.HTTP_201_CREATED)
+def create_world(req: CreateWorldRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="World name cannot be empty.")
+
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", name.lower())[:32] or "world"
+    world_id = f"world_{safe_slug}_{uuid.uuid4().hex[:6]}"
+    banner_path = _save_data_url_to_avatars(req.cover_data_url, world_id)
+    description = req.description.strip() or f"Open sandbox world: {name}."
+    narrator_prompt = req.narrator_prompt.strip() or f"You are the atmospheric third-person Game Master and narrator for {name}."
+
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO worlds (id, name, banner_path, description, narrator_prompt, world_rules)
+            VALUES (?, ?, ?, ?, ?, ?);
+            """,
+            (world_id, name, banner_path, description, narrator_prompt, req.world_rules.strip()),
+        )
+        row = conn.execute(
+            "SELECT id, name, banner_path, description, narrator_prompt, world_rules, created_at "
+            "FROM worlds WHERE id = ?;",
+            (world_id,),
+        ).fetchone()
+    result = dict(row)
+    result["residents"] = []
+    return result
+
+
+@app.delete("/api/v1/worlds/{world_id}")
+def delete_world(world_id: str):
+    banner_path = None
+    with get_db() as conn:
+        row = conn.execute("SELECT banner_path FROM worlds WHERE id = ?;", (world_id,)).fetchone()
+        if row:
+            banner_path = row["banner_path"]
+        conn.execute("DELETE FROM worlds WHERE id = ?;", (world_id,))
+
+    _safe_unlink_avatar(banner_path)
+    return {"status": "deleted", "id": world_id}
 
 
 # --- User Personas ---
@@ -268,11 +666,7 @@ def delete_user_persona(persona_id: str):
             avatar_path = row["avatar_path"]
         conn.execute("DELETE FROM user_personas WHERE id = ?;", (persona_id,))
 
-    if avatar_path and avatar_path.startswith("/avatars/"):
-        target_file = (AVATARS_DIR / Path(avatar_path).name).resolve()
-        if target_file.parent == AVATARS_DIR.resolve() and target_file.exists():
-            target_file.unlink(missing_ok=True)
-
+    _safe_unlink_avatar(avatar_path)
     return {"status": "deleted", "id": persona_id}
 
 
@@ -292,8 +686,7 @@ async def upload_persona_avatar(persona_id: str, request: Request):
 
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "_", persona_id)
     filename = f"persona_{safe_id}_{uuid.uuid4().hex[:6]}{ext}"
-    avatar_file = AVATARS_DIR / filename
-    avatar_file.write_bytes(img_bytes)
+    (AVATARS_DIR / filename).write_bytes(img_bytes)
     new_path = f"/avatars/{filename}"
 
     old_path = None
@@ -301,17 +694,16 @@ async def upload_persona_avatar(persona_id: str, request: Request):
         row = conn.execute("SELECT avatar_path FROM user_personas WHERE id = ?;", (persona_id,)).fetchone()
         if row:
             old_path = row["avatar_path"]
-        conn.execute("UPDATE user_personas SET avatar_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (new_path, persona_id))
+        conn.execute(
+            "UPDATE user_personas SET avatar_path = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (new_path, persona_id),
+        )
 
-    if old_path and old_path.startswith("/avatars/"):
-        old_file = (AVATARS_DIR / Path(old_path).name).resolve()
-        if old_file.parent == AVATARS_DIR.resolve() and old_file.exists():
-            old_file.unlink(missing_ok=True)
-
+    _safe_unlink_avatar(old_path)
     return {"status": "ok", "avatar_path": new_path}
 
 
-# --- Conversations ---
+# --- Conversations (Enriched with Anchors & Episodes for Dive-Down Details) ---
 @app.get("/api/v1/conversations")
 def list_conversations(character_id: str | None = None, world_id: str | None = None):
     with get_db() as conn:
@@ -334,7 +726,25 @@ def list_conversations(character_id: str | None = None, world_id: str | None = N
             params.append(world_id)
         query += " ORDER BY c.updated_at DESC;"
         cursor.execute(query, params)
-        return [dict(r) for r in cursor.fetchall()]
+        convs = [dict(r) for r in cursor.fetchall()]
+
+        for conv in convs:
+            cid = conv["id"]
+            conv["anchors"] = [
+                dict(a)
+                for a in cursor.execute(
+                    "SELECT id, fact, is_pinned, created_at FROM memory_anchors WHERE conversation_id = ? ORDER BY id ASC;",
+                    (cid,),
+                ).fetchall()
+            ]
+            conv["episodes"] = [
+                dict(e)
+                for e in cursor.execute(
+                    "SELECT id, chapter_index, summary, keywords, created_at FROM memory_episodes WHERE conversation_id = ? ORDER BY chapter_index ASC;",
+                    (cid,),
+                ).fetchall()
+            ]
+        return convs
 
 
 @app.post("/api/v1/conversations")
@@ -348,6 +758,35 @@ def create_conversation(req: CreateConversationRequest):
             """,
             (conv_id, req.mode, req.character_id, req.world_id, req.user_persona_id, req.title),
         )
+
+        # Seed first_mes automatically if character has an opening greeting
+        if req.mode == "character" and req.character_id:
+            char_row = conn.execute(
+                "SELECT name, first_mes FROM characters WHERE id = ?;",
+                (req.character_id,),
+            ).fetchone()
+            if char_row and char_row["first_mes"] and char_row["first_mes"].strip():
+                player_name = "Player"
+                if req.user_persona_id:
+                    p_row = conn.execute(
+                        "SELECT name FROM user_personas WHERE id = ?;",
+                        (req.user_persona_id,),
+                    ).fetchone()
+                    if p_row and p_row["name"]:
+                        player_name = p_row["name"]
+
+                opener = char_row["first_mes"].strip()
+                opener = re.sub(r"\{\{\s*user\s*\}\}", player_name, opener, flags=re.IGNORECASE)
+                opener = re.sub(r"\{\{\s*char\s*\}\}", char_row["name"], opener, flags=re.IGNORECASE)
+
+                conn.execute(
+                    """
+                    INSERT INTO messages (conversation_id, sender, speaker_name, content, swipes, swipe_index)
+                    VALUES (?, 'character', ?, ?, ?, 0);
+                    """,
+                    (conv_id, char_row["name"], opener, json.dumps([opener])),
+                )
+
     return {"id": conv_id, "title": req.title}
 
 
@@ -526,7 +965,6 @@ def chat_stream(req: ChatStreamRequest):
             user_msg_id = cur_u.lastrowid
             conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-    # Assemble context; if regenerating, omit the last assistant turn so we re-roll cleanly
     ctx = assembler.assemble(req.conversation_id, new_user_message=None)
     if req.regenerate and regen_target_id is not None and ctx.messages and ctx.messages[-1]["role"] == "assistant":
         trimmed_messages = ctx.messages[:-1]
@@ -534,11 +972,9 @@ def chat_stream(req: ChatStreamRequest):
     else:
         prompt_text = ctx.prompt_text
 
-    # Substitute Character Card V2 placeholders ({{user}}, {{char}})
     prompt_text = re.sub(r"\{\{\s*user\s*\}\}", player_name, prompt_text, flags=re.IGNORECASE)
     prompt_text = re.sub(r"\{\{\s*char\s*\}\}", char_name, prompt_text, flags=re.IGNORECASE)
 
-    # Inject active player persona, ironclad anti-godmodding, pacing, and formatting rules
     first_name = player_name.split()[0] if player_name else "User"
     extra_directives = (
         f"\n\n[Active Player Identity]\n"
@@ -576,7 +1012,6 @@ def chat_stream(req: ChatStreamRequest):
                     finish_reason = chunk.finish_reason
 
             bot_text = "".join(full_response).strip()
-            # If cut off mid-sentence by max_tokens, trim cleanly to last sentence ending
             if finish_reason == "length" and bot_text and bot_text[-1] not in ".!?\"*":
                 last_end = max(bot_text.rfind("."), bot_text.rfind("!"), bot_text.rfind("?"))
                 if last_end > len(bot_text) * 0.4:
@@ -703,27 +1138,27 @@ def store_import_card(req: StoreImportRequest):
     safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", req.full_path)[:48]
     char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
     avatar_filename = f"{char_id}.png"
-    avatar_file = AVATARS_DIR / avatar_filename
-    avatar_file.write_bytes(png_bytes)
+    (AVATARS_DIR / avatar_filename).write_bytes(png_bytes)
 
-    # Parse embedded V2 PNG metadata if present
     try:
         card_data = parse_png_character_card(png_bytes)
-        name, sys_prompt, traits = build_system_prompt_from_card(card_data, req.name, req.tagline)
+        name, sys_prompt, traits, scenario, first_mes = build_card_fields(card_data, req.name, req.tagline)
     except Exception:
         name = req.name
         sys_prompt = req.tagline or f"You are {req.name}."
         traits = ", ".join(req.topics[:6])
+        scenario = ""
+        first_mes = ""
 
     avatar_url_local = f"/avatars/{avatar_filename}"
 
     with get_db() as conn:
         conn.execute(
             """
-            INSERT OR REPLACE INTO characters (id, name, avatar_path, system_prompt, personality_traits)
-            VALUES (?, ?, ?, ?, ?);
+            INSERT OR REPLACE INTO characters (id, name, avatar_path, system_prompt, personality_traits, scenario, first_mes)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
             """,
-            (char_id, name, avatar_url_local, sys_prompt, traits),
+            (char_id, name, avatar_url_local, sys_prompt, traits, scenario, first_mes),
         )
 
     return {
@@ -746,7 +1181,7 @@ async def store_upload_png(request: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    name, sys_prompt, traits = build_system_prompt_from_card(card_data, "Imported Character")
+    name, sys_prompt, traits, scenario, first_mes = build_card_fields(card_data, "Imported Character")
     safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", name.lower())[:32]
     char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
     avatar_filename = f"{char_id}.png"
@@ -756,10 +1191,10 @@ async def store_upload_png(request: Request):
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO characters (id, name, avatar_path, system_prompt, personality_traits)
-            VALUES (?, ?, ?, ?, ?);
+            INSERT INTO characters (id, name, avatar_path, system_prompt, personality_traits, scenario, first_mes)
+            VALUES (?, ?, ?, ?, ?, ?, ?);
             """,
-            (char_id, name, avatar_url_local, sys_prompt, traits),
+            (char_id, name, avatar_url_local, sys_prompt, traits, scenario, first_mes),
         )
 
     return {

@@ -47,6 +47,12 @@ def init_db(db_path: Path | str | None = None) -> Path:
     with get_db(target_path) as conn:
         conn.executescript(schema_sql)
         # Safe migrations for existing DBs
+        char_cols = [r[1] for r in conn.execute("PRAGMA table_info(characters);").fetchall()]
+        if "scenario" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN scenario TEXT;")
+        if "first_mes" not in char_cols:
+            conn.execute("ALTER TABLE characters ADD COLUMN first_mes TEXT;")
+
         conv_cols = [r[1] for r in conn.execute("PRAGMA table_info(conversations);").fetchall()]
         if "user_persona_id" not in conv_cols:
             conn.execute(

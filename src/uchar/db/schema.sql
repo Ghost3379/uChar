@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS characters (
     avatar_path TEXT,
     system_prompt TEXT NOT NULL,
     personality_traits TEXT,
+    scenario TEXT,
+    first_mes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
