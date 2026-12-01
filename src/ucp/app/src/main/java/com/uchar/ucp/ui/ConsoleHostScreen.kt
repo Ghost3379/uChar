@@ -22,6 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun ConsoleHostScreen(
     hostUrl: String,
+    biometricUnlocked: Boolean,
     onDisconnected: (String) -> Unit
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -55,6 +56,24 @@ fun ConsoleHostScreen(
                     }
                     webChromeClient = WebChromeClient()
                     webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            if (biometricUnlocked) {
+                                // Seamlessly bypass web passkey screen after native fingerprint unlock
+                                view?.evaluateJavascript(
+                                    """
+                                    (function() {
+                                      if (sessionStorage.getItem('uchar_unlocked') !== 'true') {
+                                        sessionStorage.setItem('uchar_unlocked', 'true');
+                                        location.reload();
+                                      }
+                                    })();
+                                    """.trimIndent(),
+                                    null
+                                )
+                            }
+                        }
+
                         override fun onReceivedError(
                             view: WebView?,
                             request: WebResourceRequest?,
