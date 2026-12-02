@@ -8,6 +8,7 @@ Supports clean in-UI Restart (exit code 42) and Shutdown (exit code 0)
 without ever touching the host PC's OS power state.
 """
 
+import ctypes
 import os
 import sys
 import time
@@ -23,6 +24,20 @@ from uchar.config import DB_PATH, MODELS_DIR
 LLAMA_EXE = Path("U:/bin/llama-server.exe")
 DEFAULT_MODEL = "Llama-3.1-8B-Stheno-v3.4.Q4_K_M.gguf"
 RESTART_EXIT_CODE = 42
+
+# Windows execution state flags (keeps system awake while allowing monitors to sleep)
+ES_CONTINUOUS = 0x80000000
+ES_SYSTEM_REQUIRED = 0x00000001
+
+
+def set_keep_awake(enabled: bool) -> None:
+    if os.name != "nt":
+        return
+    try:
+        flags = (ES_CONTINUOUS | ES_SYSTEM_REQUIRED) if enabled else ES_CONTINUOUS
+        ctypes.windll.kernel32.SetThreadExecutionState(flags)
+    except Exception:
+        pass
 
 
 def is_llama_online(port: int = 8080) -> bool:
@@ -79,7 +94,10 @@ def main() -> None:
     print("  • Web Dashboard : http://localhost:7777")
     print("  • Remote/Mobile : Accessible via Tailscale IP on port 7777")
     print(f"  • Database      : {DB_PATH}")
+    print("  • Power Guard   : System sleep prevented while uChar runs (screen sleeps normally)")
     print("=" * 65)
+
+    set_keep_awake(True)
 
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT_DIR / "src") + os.pathsep + env.get("PYTHONPATH", "")
@@ -107,6 +125,8 @@ def main() -> None:
             break
     except KeyboardInterrupt:
         print("\n[uChar Supervisor] Stopping uChar...")
+    finally:
+        set_keep_awake(False)
 
 
 if __name__ == "__main__":
