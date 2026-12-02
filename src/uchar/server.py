@@ -234,8 +234,8 @@ def build_card_fields(card: dict[str, Any], fallback_name: str, fallback_desc: s
 class ChatStreamRequest(BaseModel):
     conversation_id: str
     message: str = ""
-    temperature: float = 0.85
-    max_tokens: int = 320
+    temperature: float | None = None
+    max_tokens: int | None = None
     regenerate: bool = False
 
 
@@ -332,6 +332,8 @@ class SystemSettingsUpdateRequest(BaseModel):
     nsfw_enabled: bool | None = None
     search_sources: list[str] | None = None
     search_mode: str | None = None
+    max_tokens: int | None = None
+    temperature: float | None = None
 
 
 _pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
@@ -601,12 +603,36 @@ def _get_search_mode() -> str:
     return "precise"
 
 
+def _get_max_tokens() -> int:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'max_tokens';").fetchone()
+        if row and row["value"]:
+            try:
+                return min(max(int(row["value"]), 64), 1024)
+            except Exception:
+                pass
+    return 180
+
+
+def _get_temperature() -> float:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'temperature';").fetchone()
+        if row and row["value"]:
+            try:
+                return min(max(float(row["value"]), 0.1), 1.5)
+            except Exception:
+                pass
+    return 0.85
+
+
 @app.get("/api/v1/system/settings")
 def get_system_settings():
     return {
         "nsfw_enabled": _get_nsfw_enabled(),
         "search_sources": _get_search_sources(),
         "search_mode": _get_search_mode(),
+        "max_tokens": _get_max_tokens(),
+        "temperature": _get_temperature(),
     }
 
 
@@ -631,11 +657,25 @@ def update_system_settings(req: SystemSettingsUpdateRequest):
                 "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('search_mode', ?, CURRENT_TIMESTAMP);",
                 (req.search_mode,),
             )
+        if req.max_tokens is not None:
+            clamped = min(max(int(req.max_tokens), 64), 1024)
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('max_tokens', ?, CURRENT_TIMESTAMP);",
+                (str(clamped),),
+            )
+        if req.temperature is not None:
+            clamped_t = round(min(max(float(req.temperature), 0.1), 1.5), 2)
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('temperature', ?, CURRENT_TIMESTAMP);",
+                (str(clamped_t),),
+            )
     return {
         "status": "updated",
         "nsfw_enabled": _get_nsfw_enabled(),
         "search_sources": _get_search_sources(),
         "search_mode": _get_search_mode(),
+        "max_tokens": _get_max_tokens(),
+        "temperature": _get_temperature(),
     }
 
 
@@ -1277,6 +1317,16 @@ def chat_stream(req: ChatStreamRequest):
     prompt_text = re.sub(r"\{\{\s*user\s*\}\}", player_name, prompt_text, flags=re.IGNORECASE)
     prompt_text = re.sub(r"\{\{\s*char\s*\}\}", char_name, prompt_text, flags=re.IGNORECASE)
 
+    effective_max_tokens = req.max_tokens if req.max_tokens is not None else _get_max_tokens()
+    effective_temp = req.temperature if req.temperature is not None else _get_temperature()
+
+    if effective_max_tokens <= 140:
+        length_rule = "Keep responses short, punchy, and conversational (2 to 4 sentences max) so every turn ends cleanly on a complete sentence."
+    elif effective_max_tokens <= 260:
+        length_rule = "Keep responses concise and well-paced (1 to 2 short paragraphs) so every turn ends cleanly on a complete sentence."
+    else:
+        length_rule = "Keep responses immersive and well-paced (2 to 3 paragraphs) so every turn ends cleanly on a complete sentence."
+
     first_name = player_name.split()[0] if player_name else "User"
     extra_directives = (
         f"\n\n[Active Player Identity]\n"
@@ -1285,7 +1335,7 @@ def chat_stream(req: ChatStreamRequest):
         + f"\n\n[STRICT ROLEPLAY RULES — NEVER BREAK THESE]\n"
         f"1. NEVER write dialogue, actions, thoughts, facial expressions, or decisions for {player_name} (never write 'You say...', 'You nod...', '{first_name} asks...').\n"
         f"2. ONLY control NPCs and describe the environment reacting to {player_name}. Stop your response immediately when it is {player_name}'s turn to speak or act.\n"
-        f"3. Keep responses concise and well-paced (1 to 3 short paragraphs) so every turn ends cleanly on a complete sentence.\n"
+        f"3. {length_rule}\n"
         f"4. Use *asterisks* for physical actions and scene narration. Use normal plain text for spoken dialogue. Treat [square brackets] from {player_name} as direct out-of-character or in-universe canon instructions to obey immediately."
     )
 
@@ -1304,8 +1354,8 @@ def chat_stream(req: ChatStreamRequest):
 
             for chunk in engine.stream_generate(
                 prompt_text,
-                temperature=req.temperature,
-                max_tokens=req.max_tokens,
+                temperature=effective_temp,
+                max_tokens=effective_max_tokens,
             ):
                 if chunk.token:
                     full_response.append(chunk.token)

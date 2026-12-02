@@ -251,6 +251,10 @@ fun UcpMainShell(
                         sysSettings = sysSettings.copy(searchSources = sources, searchMode = mode)
                         scope.launch { UcpApi.updateSystemSettings(hostUrl, searchSources = sources, searchMode = mode) }
                     },
+                    onUpdateChatSettings = { maxTok, temp ->
+                        sysSettings = sysSettings.copy(maxTokens = maxTok, temperature = temp)
+                        scope.launch { UcpApi.updateSystemSettings(hostUrl, maxTokens = maxTok, temperature = temp) }
+                    },
                     onSelectPersona = { activePersona = it },
                     onCreatePersona = { name, bio ->
                         scope.launch {
@@ -1169,6 +1173,7 @@ private fun ProfileTab(
     activePersona: UcpPersona?,
     onToggleNsfw: (Boolean) -> Unit,
     onUpdateSearchSettings: (sources: List<String>, mode: String) -> Unit,
+    onUpdateChatSettings: (maxTokens: Int, temperature: Float) -> Unit,
     onSelectPersona: (UcpPersona) -> Unit,
     onCreatePersona: (String, String) -> Unit,
     onUpdatePersona: (String, String, String) -> Unit,
@@ -1208,6 +1213,102 @@ private fun ProfileTab(
                 }
                 Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary)
             }
+        }
+
+        // Synced Chat Settings (Answer Length & Creativity)
+        Text("Chat Settings", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        var lengthDraft by remember(sysSettings.maxTokens) { mutableFloatStateOf(sysSettings.maxTokens.toFloat()) }
+        var tempDraft by remember(sysSettings.temperature) { mutableFloatStateOf(sysSettings.temperature) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceCard)
+                .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Answer Length", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    "${lengthDraft.toInt()} tok",
+                    color = AccentBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            // Quick length presets
+            val presets = listOf(
+                "Short" to 110,
+                "Medium" to 180,
+                "Long" to 320,
+                "Novel" to 550
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                presets.forEach { (label, tok) ->
+                    val isNear = kotlin.math.abs(lengthDraft.toInt() - tok) <= 20
+                    FilterChip(
+                        selected = isNear,
+                        onClick = {
+                            lengthDraft = tok.toFloat()
+                            onUpdateChatSettings(tok, tempDraft)
+                        },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            Slider(
+                value = lengthDraft,
+                onValueChange = { lengthDraft = it },
+                onValueChangeFinished = {
+                    onUpdateChatSettings(lengthDraft.toInt(), tempDraft)
+                },
+                valueRange = 64f..768f,
+                colors = SliderDefaults.colors(
+                    thumbColor = TextPrimary,
+                    activeTrackColor = AccentBlue,
+                    inactiveTrackColor = SurfaceElevated
+                )
+            )
+
+            HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Creativity (Temperature)", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    String.format("%.2f", tempDraft),
+                    color = AccentBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Slider(
+                value = tempDraft,
+                onValueChange = { tempDraft = it },
+                onValueChangeFinished = {
+                    val rounded = (tempDraft * 100).toInt() / 100f
+                    tempDraft = rounded
+                    onUpdateChatSettings(lengthDraft.toInt(), rounded)
+                },
+                valueRange = 0.2f..1.3f,
+                colors = SliderDefaults.colors(
+                    thumbColor = TextPrimary,
+                    activeTrackColor = AccentBlue,
+                    inactiveTrackColor = SurfaceElevated
+                )
+            )
         }
 
         // Synced Content & Search Settings (PC Web UI + Mobile uCp)

@@ -109,7 +109,9 @@ data class UcpStoreSearchResult(
 data class UcpSystemSettings(
     val nsfwEnabled: Boolean = false,
     val searchSources: List<String> = listOf("chub", "wyvern", "pygmalion"),
-    val searchMode: String = "precise"
+    val searchMode: String = "precise",
+    val maxTokens: Int = 180,
+    val temperature: Float = 0.85f
 )
 
 data class UcpConversationDetail(
@@ -446,7 +448,9 @@ object UcpApi {
                 UcpSystemSettings(
                     nsfwEnabled = o.optBoolean("nsfw_enabled", false),
                     searchSources = sources,
-                    searchMode = o.optString("search_mode", "precise")
+                    searchMode = o.optString("search_mode", "precise"),
+                    maxTokens = o.optInt("max_tokens", 180),
+                    temperature = o.optDouble("temperature", 0.85).toFloat()
                 )
             }
         } catch (_: Exception) { UcpSystemSettings() }
@@ -456,13 +460,17 @@ object UcpApi {
         hostUrl: String,
         nsfwEnabled: Boolean? = null,
         searchSources: List<String>? = null,
-        searchMode: String? = null
+        searchMode: String? = null,
+        maxTokens: Int? = null,
+        temperature: Float? = null
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
                 if (nsfwEnabled != null) put("nsfw_enabled", nsfwEnabled)
                 if (searchSources != null) put("search_sources", JSONArray(searchSources))
                 if (searchMode != null) put("search_mode", searchMode)
+                if (maxTokens != null) put("max_tokens", maxTokens)
+                if (temperature != null) put("temperature", temperature.toDouble())
             }
             val req = Request.Builder()
                 .url("${hostUrl.trimEnd('/')}/api/v1/system/settings")
@@ -661,8 +669,8 @@ object UcpApi {
         convId: String,
         message: String,
         regenerate: Boolean,
-        temperature: Double = 0.85,
-        maxTokens: Int = 320,
+        temperature: Double? = null,
+        maxTokens: Int? = null,
         onToken: (String) -> Unit,
         onReplace: (String) -> Unit,
         onDone: (Int, List<String>, Int) -> Unit,
@@ -672,8 +680,8 @@ object UcpApi {
             val payload = JSONObject().apply {
                 put("conversation_id", convId)
                 put("message", message)
-                put("temperature", temperature)
-                put("max_tokens", maxTokens)
+                if (temperature != null) put("temperature", temperature)
+                if (maxTokens != null) put("max_tokens", maxTokens)
                 put("regenerate", regenerate)
             }
             val req = Request.Builder()

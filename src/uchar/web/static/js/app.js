@@ -1224,17 +1224,28 @@ document.addEventListener("DOMContentLoaded", () => {
       applyWaveSpeed(parseFloat(rangeWaveSpeed.value));
     });
 
-    // Global NSFW toggle (synced via backend across PC & Mobile uCp)
+    // Sync global settings (NSFW, Answer Length, Temperature) via backend
     const initialNsfw = localStorage.getItem("uchar_nsfw") === "true";
     setNsfwToggleUi(initialNsfw);
     fetch("/api/v1/system/settings")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data && typeof data.nsfw_enabled === "boolean") {
+        if (!data) return;
+        if (typeof data.nsfw_enabled === "boolean") {
           localStorage.setItem("uchar_nsfw", String(data.nsfw_enabled));
           storeState.nsfw = data.nsfw_enabled;
           setNsfwToggleUi(data.nsfw_enabled);
           syncStoreNsfwButton();
+        }
+        if (typeof data.max_tokens === "number") {
+          localStorage.setItem("uchar_max_tokens", String(data.max_tokens));
+          rangeMaxTokens.value = String(data.max_tokens);
+          updateLengthPreview(data.max_tokens);
+        }
+        if (typeof data.temperature === "number") {
+          localStorage.setItem("uchar_temperature", String(data.temperature));
+          rangeTemperature.value = String(data.temperature);
+          updateTemperatureLabel(data.temperature);
         }
       })
       .catch(() => {});
@@ -1255,7 +1266,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // Chat Settings sliders (Max Response Length + Creativity/Temperature)
-    const savedTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "320", 10);
+    const savedTokens = parseInt(localStorage.getItem("uchar_max_tokens") || "180", 10);
     const savedTemp = parseFloat(localStorage.getItem("uchar_temperature") || "0.85");
     rangeMaxTokens.value = String(savedTokens);
     updateLengthPreview(savedTokens);
@@ -1267,10 +1278,26 @@ document.addEventListener("DOMContentLoaded", () => {
       updateLengthPreview(val);
       localStorage.setItem("uchar_max_tokens", String(val));
     });
+    rangeMaxTokens.addEventListener("change", () => {
+      const val = parseInt(rangeMaxTokens.value, 10);
+      fetch("/api/v1/system/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ max_tokens: val }),
+      }).catch(() => {});
+    });
     rangeTemperature.addEventListener("input", () => {
       const val = parseFloat(rangeTemperature.value);
       updateTemperatureLabel(val);
       localStorage.setItem("uchar_temperature", String(val));
+    });
+    rangeTemperature.addEventListener("change", () => {
+      const val = parseFloat(rangeTemperature.value);
+      fetch("/api/v1/system/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ temperature: val }),
+      }).catch(() => {});
     });
 
     // Personas form
