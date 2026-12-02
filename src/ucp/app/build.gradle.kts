@@ -53,6 +53,10 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // Async Image Loading (Avatars & Chub.ai Covers)
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Networking & Coroutines
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

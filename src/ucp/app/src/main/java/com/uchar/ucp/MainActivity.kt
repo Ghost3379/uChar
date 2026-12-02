@@ -1,33 +1,48 @@
 package com.uchar.ucp
 
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.uchar.ucp.data.UcpApi
 import com.uchar.ucp.data.UcpPrefs
 import com.uchar.ucp.ui.ConnectingScreen
-import com.uchar.ucp.ui.ConsoleHostScreen
 import com.uchar.ucp.ui.PairingScreen
+import com.uchar.ucp.ui.UcpChatScreen
+import com.uchar.ucp.ui.UcpMainShell
 import kotlinx.coroutines.delay
 
 private enum class UcpRoute {
     CONNECTING,
     PAIRING,
-    CONSOLE
+    HOME,
+    CHAT
 }
+
+private data class ActiveChatTarget(
+    val convId: String,
+    val title: String,
+    val avatarUrl: String,
+    val playerName: String,
+    val personaAvatarUrl: String
+)
 
 class MainActivity : FragmentActivity() {
 
     private fun promptFingerprint(
         hostName: String,
         onSuccess: () -> Unit,
-        onFallbackPasskey: () -> Unit
+        onFallback: () -> Unit
     ) {
         val biometricManager = BiometricManager.from(this)
         val canAuth = biometricManager.canAuthenticate(
@@ -35,7 +50,7 @@ class MainActivity : FragmentActivity() {
                 BiometricManager.Authenticators.BIOMETRIC_WEAK
         )
         if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
-            onFallbackPasskey()
+            onSuccess()
             return
         }
 
@@ -51,8 +66,7 @@ class MainActivity : FragmentActivity() {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     super.onAuthenticationError(errorCode, errString)
-                    // User tapped "Use Passkey" or cancelled -> fall back cleanly to passkey screen
-                    onFallbackPasskey()
+                    onFallback()
                 }
             }
         )
@@ -60,7 +74,7 @@ class MainActivity : FragmentActivity() {
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock uCp")
             .setSubtitle("Verify fingerprint to connect to $hostName")
-            .setNegativeButtonText("Use Passkey")
+            .setNegativeButtonText("Skip")
             .setAllowedAuthenticators(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG or
                     BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -80,7 +94,10 @@ class MainActivity : FragmentActivity() {
                 var statusText by remember { mutableStateOf("Connecting to uChar Host...") }
                 var errorText by remember { mutableStateOf<String?>(null) }
                 var retryTick by remember { mutableIntStateOf(0) }
-                var biometricUnlocked by remember { mutableStateOf(false) }
+                var gpuName by remember { mutableStateOf("RTX 4070") }
+                var vramUsedMb by remember { mutableIntStateOf(0) }
+                var vramTotalMb by remember { mutableIntStateOf(12282) }
+                var activeChat by remember { mutableStateOf<ActiveChatTarget?>(null) }
 
                 LaunchedEffect(route, retryTick) {
                     if (route != UcpRoute.CONNECTING) return@LaunchedEffect
@@ -97,51 +114,76 @@ class MainActivity : FragmentActivity() {
                     statusText = "Connecting to ${prefs.hostName}..."
                     val status = UcpApi.checkHostStatus(targetUrl)
                     if (status.online) {
+                        gpuName = status.gpu
+                        vramUsedMb = status.vramUsedMb
+                        vramTotalMb = status.vramTotalMb
                         statusText = "${status.gpu} Ready · Waiting for fingerprint..."
                         promptFingerprint(
                             hostName = prefs.hostName,
-                            onSuccess = {
-                                biometricUnlocked = true
-                                route = UcpRoute.CONSOLE
-                            },
-                            onFallbackPasskey = {
-                                biometricUnlocked = false
-                                route = UcpRoute.CONSOLE
-                            }
+                            onSuccess = { route = UcpRoute.HOME },
+                            onFallback = { route = UcpRoute.HOME }
                         )
                     } else {
                         errorText = status.error ?: "Unable to connect over Tailscale / LAN"
                     }
                 }
 
-                when (route) {
-                    UcpRoute.CONNECTING -> ConnectingScreen(
-                        hostName = prefs.hostName,
-                        statusText = statusText,
-                        errorText = errorText,
-                        onRetry = { retryTick += 1 },
-                        onOpenPairing = {
-                            prefs.clearPairing()
-                            route = UcpRoute.PAIRING
-                        }
-                    )
+                Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
+                    when (route) {
+                        UcpRoute.CONNECTING -> ConnectingScreen(
+                            hostName = prefs.hostName,
+                            statusText = statusText,
+                            errorText = errorText,
+                            onRetry = { retryTick += 1 },
+                            onOpenPairing = {
+                                prefs.clearPairing()
+                                route = UcpRoute.PAIRING
+                            }
+                        )
 
-                    UcpRoute.PAIRING -> PairingScreen(
-                        onPaired = { hostUrl, hostName, deviceId, token ->
-                            prefs.savePairing(hostUrl, hostName, deviceId, token)
-                            route = UcpRoute.CONNECTING
-                            retryTick += 1
-                        }
-                    )
+                        UcpRoute.PAIRING -> PairingScreen(
+                            onPaired = { hostUrl, hostName, deviceId, token ->
+                                prefs.savePairing(hostUrl, hostName, deviceId, token)
+                                route = UcpRoute.CONNECTING
+                                retryTick += 1
+                            }
+                        )
 
-                    UcpRoute.CONSOLE -> ConsoleHostScreen(
-                        hostUrl = prefs.hostUrl ?: "",
-                        biometricUnlocked = biometricUnlocked,
-                        onDisconnected = { reason ->
-                            errorText = reason
-                            route = UcpRoute.CONNECTING
+                        UcpRoute.HOME -> UcpMainShell(
+                            hostUrl = prefs.hostUrl ?: "",
+                            hostName = prefs.hostName,
+                            gpuName = gpuName,
+                            vramUsedMb = vramUsedMb,
+                            vramTotalMb = vramTotalMb,
+                            onOpenChat = { convId, title, avatarUrl, playerName, personaAvatarUrl ->
+                                activeChat = ActiveChatTarget(convId, title, avatarUrl, playerName, personaAvatarUrl)
+                                route = UcpRoute.CHAT
+                            },
+                            onUnpair = {
+                                prefs.clearPairing()
+                                route = UcpRoute.PAIRING
+                            }
+                        )
+
+                        UcpRoute.CHAT -> {
+                            BackHandler { route = UcpRoute.HOME }
+                            val chat = activeChat
+                            if (chat != null) {
+                                UcpChatScreen(
+                                    hostUrl = prefs.hostUrl ?: "",
+                                    gpuName = gpuName,
+                                    conversationId = chat.convId,
+                                    title = chat.title,
+                                    avatarUrl = chat.avatarUrl,
+                                    playerName = chat.playerName,
+                                    personaAvatarUrl = chat.personaAvatarUrl,
+                                    onBack = { route = UcpRoute.HOME }
+                                )
+                            } else {
+                                route = UcpRoute.HOME
+                            }
                         }
-                    )
+                    }
                 }
             }
         }
