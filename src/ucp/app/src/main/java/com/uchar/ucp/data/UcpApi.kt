@@ -86,6 +86,9 @@ data class UcpAnchor(
 
 data class UcpStoreItem(
     val id: String,
+    val source: String,
+    val sourceLabel: String,
+    val sourceId: String,
     val name: String,
     val author: String,
     val fullPath: String,
@@ -93,7 +96,20 @@ data class UcpStoreItem(
     val avatarUrl: String,
     val maxResUrl: String,
     val topics: List<String>,
-    val tokens: Int
+    val tokens: Int,
+    val cardDataJson: String? = null
+)
+
+data class UcpStoreSearchResult(
+    val items: List<UcpStoreItem>,
+    val mode: String,
+    val broadAvailable: Boolean
+)
+
+data class UcpSystemSettings(
+    val nsfwEnabled: Boolean = false,
+    val searchSources: List<String> = listOf("chub", "wyvern", "pygmalion"),
+    val searchMode: String = "precise"
 )
 
 data class UcpConversationDetail(
@@ -417,19 +433,37 @@ object UcpApi {
         } catch (_: Exception) { false }
     }
 
-    suspend fun getNsfwEnabled(hostUrl: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun getSystemSettings(hostUrl: String): UcpSystemSettings = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/system/settings").get().build()
             client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@withContext false
-                JSONObject(res.body?.string().orEmpty()).optBoolean("nsfw_enabled", false)
+                if (!res.isSuccessful) return@withContext UcpSystemSettings()
+                val o = JSONObject(res.body?.string().orEmpty())
+                val srcArr = o.optJSONArray("search_sources")
+                val sources = if (srcArr != null && srcArr.length() > 0) {
+                    (0 until srcArr.length()).map { srcArr.optString(it) }
+                } else listOf("chub", "wyvern", "pygmalion")
+                UcpSystemSettings(
+                    nsfwEnabled = o.optBoolean("nsfw_enabled", false),
+                    searchSources = sources,
+                    searchMode = o.optString("search_mode", "precise")
+                )
             }
-        } catch (_: Exception) { false }
+        } catch (_: Exception) { UcpSystemSettings() }
     }
 
-    suspend fun setNsfwEnabled(hostUrl: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+    suspend fun updateSystemSettings(
+        hostUrl: String,
+        nsfwEnabled: Boolean? = null,
+        searchSources: List<String>? = null,
+        searchMode: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
-            val payload = JSONObject().apply { put("nsfw_enabled", enabled) }
+            val payload = JSONObject().apply {
+                if (nsfwEnabled != null) put("nsfw_enabled", nsfwEnabled)
+                if (searchSources != null) put("search_sources", JSONArray(searchSources))
+                if (searchMode != null) put("search_mode", searchMode)
+            }
             val req = Request.Builder()
                 .url("${hostUrl.trimEnd('/')}/api/v1/system/settings")
                 .patch(payload.toString().toRequestBody(jsonMedia))
@@ -491,19 +525,31 @@ object UcpApi {
         } catch (_: Exception) { false }
     }
 
-    suspend fun searchStore(hostUrl: String, query: String, nsfw: Boolean): List<UcpStoreItem> = withContext(Dispatchers.IO) {
+    suspend fun searchStore(
+        hostUrl: String,
+        query: String,
+        nsfw: Boolean,
+        sources: List<String> = listOf("chub", "wyvern", "pygmalion"),
+        mode: String = "precise"
+    ): UcpStoreSearchResult = withContext(Dispatchers.IO) {
         try {
             val qEnc = URLEncoder.encode(query, "UTF-8")
-            val url = "${hostUrl.trimEnd('/')}/api/v1/store/search?q=$qEnc&nsfw=$nsfw&limit=20"
+            val srcEnc = URLEncoder.encode(sources.joinToString(","), "UTF-8")
+            val url = "${hostUrl.trimEnd('/')}/api/v1/store/search?q=$qEnc&nsfw=$nsfw&sources=$srcEnc&mode=$mode&limit=24"
             val req = Request.Builder().url(url).get().build()
             client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@withContext emptyList()
-                val items = JSONObject(res.body?.string().orEmpty()).optJSONArray("items") ?: JSONArray()
-                (0 until items.length()).map { i ->
-                    val o = items.getJSONObject(i)
+                if (!res.isSuccessful) return@withContext UcpStoreSearchResult(emptyList(), mode, false)
+                val root = JSONObject(res.body?.string().orEmpty())
+                val itemsArr = root.optJSONArray("items") ?: JSONArray()
+                val parsed = (0 until itemsArr.length()).map { i ->
+                    val o = itemsArr.getJSONObject(i)
                     val tArr = o.optJSONArray("topics") ?: JSONArray()
+                    val cardObj = o.optJSONObject("card_data")
                     UcpStoreItem(
                         id = o.optString("id"),
+                        source = o.optString("source", "chub"),
+                        sourceLabel = o.optString("source_label", "Chub.ai"),
+                        sourceId = o.optString("source_id", ""),
                         name = o.optString("name"),
                         author = o.optString("author"),
                         fullPath = o.optString("full_path"),
@@ -511,22 +557,33 @@ object UcpApi {
                         avatarUrl = o.optString("avatar_url"),
                         maxResUrl = o.optString("max_res_url"),
                         topics = (0 until tArr.length()).map { tArr.optString(it) },
-                        tokens = o.optInt("tokens", 0)
+                        tokens = o.optInt("tokens", 0),
+                        cardDataJson = cardObj?.toString()
                     )
                 }
+                UcpStoreSearchResult(
+                    items = parsed,
+                    mode = root.optString("mode", mode),
+                    broadAvailable = root.optBoolean("broad_available", false)
+                )
             }
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) { UcpStoreSearchResult(emptyList(), mode, false) }
     }
 
     suspend fun importStoreItem(hostUrl: String, item: UcpStoreItem): Boolean = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
+                put("source", item.source)
+                put("source_id", item.sourceId)
                 put("full_path", item.fullPath)
                 put("max_res_url", item.maxResUrl)
                 put("avatar_url", item.avatarUrl)
                 put("name", item.name)
                 put("tagline", item.tagline)
                 put("topics", JSONArray(item.topics))
+                if (!item.cardDataJson.isNullOrBlank()) {
+                    put("card_data", JSONObject(item.cardDataJson))
+                }
             }
             val req = Request.Builder()
                 .url("${hostUrl.trimEnd('/')}/api/v1/store/import")

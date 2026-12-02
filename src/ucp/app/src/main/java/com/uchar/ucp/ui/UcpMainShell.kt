@@ -76,7 +76,7 @@ fun UcpMainShell(
     var personas by remember { mutableStateOf<List<UcpPersona>>(emptyList()) }
     var conversations by remember { mutableStateOf<List<UcpConversation>>(emptyList()) }
     var activePersona by remember { mutableStateOf<UcpPersona?>(null) }
-    var nsfwEnabled by remember { mutableStateOf(false) }
+    var sysSettings by remember { mutableStateOf(UcpSystemSettings()) }
 
     var showSovereignModal by remember { mutableStateOf(false) }
     var launchTarget by remember { mutableStateOf<LaunchEntityTarget?>(null) }
@@ -88,7 +88,7 @@ fun UcpMainShell(
             worlds = UcpApi.listWorlds(hostUrl)
             personas = UcpApi.listPersonas(hostUrl)
             conversations = UcpApi.listConversations(hostUrl)
-            nsfwEnabled = UcpApi.getNsfwEnabled(hostUrl)
+            sysSettings = UcpApi.getSystemSettings(hostUrl)
             if (activePersona == null || personas.none { it.id == activePersona?.id }) {
                 activePersona = personas.firstOrNull { it.isDefault } ?: personas.firstOrNull()
             } else {
@@ -190,9 +190,13 @@ fun UcpMainShell(
                 0 -> DiscoverTab(
                     hostUrl = hostUrl,
                     gpuName = gpuName,
-                    nsfwEnabled = nsfwEnabled,
+                    sysSettings = sysSettings,
                     characters = characters,
                     worlds = worlds,
+                    onUpdateSearchSettings = { sources, mode ->
+                        sysSettings = sysSettings.copy(searchSources = sources, searchMode = mode)
+                        scope.launch { UcpApi.updateSystemSettings(hostUrl, searchSources = sources, searchMode = mode) }
+                    },
                     onTapCharacter = { c -> onTapInstalledEntity("character", c.id, c.name, c.avatarPath) },
                     onTapWorld = { w -> onTapInstalledEntity("world", w.id, w.name, w.bannerPath) },
                     onDeleteCharacter = { c -> deleteEntityTarget = DeleteEntityTarget("character", c.id, c.name) },
@@ -236,12 +240,16 @@ fun UcpMainShell(
                     gpuName = gpuName,
                     vramUsedMb = vramUsedMb,
                     vramTotalMb = vramTotalMb,
-                    nsfwEnabled = nsfwEnabled,
+                    sysSettings = sysSettings,
                     personas = personas,
                     activePersona = activePersona,
                     onToggleNsfw = { next ->
-                        nsfwEnabled = next
-                        scope.launch { UcpApi.setNsfwEnabled(hostUrl, next) }
+                        sysSettings = sysSettings.copy(nsfwEnabled = next)
+                        scope.launch { UcpApi.updateSystemSettings(hostUrl, nsfwEnabled = next) }
+                    },
+                    onUpdateSearchSettings = { sources, mode ->
+                        sysSettings = sysSettings.copy(searchSources = sources, searchMode = mode)
+                        scope.launch { UcpApi.updateSystemSettings(hostUrl, searchSources = sources, searchMode = mode) }
                     },
                     onSelectPersona = { activePersona = it },
                     onCreatePersona = { name, bio ->
@@ -473,9 +481,10 @@ private fun LibraryRowCard(
 private fun DiscoverTab(
     hostUrl: String,
     gpuName: String,
-    nsfwEnabled: Boolean,
+    sysSettings: UcpSystemSettings,
     characters: List<UcpCharacter>,
     worlds: List<UcpWorld>,
+    onUpdateSearchSettings: (sources: List<String>, mode: String) -> Unit,
     onTapCharacter: (UcpCharacter) -> Unit,
     onTapWorld: (UcpWorld) -> Unit,
     onDeleteCharacter: (UcpCharacter) -> Unit,
@@ -488,21 +497,31 @@ private fun DiscoverTab(
 
     var query by remember { mutableStateOf("") }
     var items by remember { mutableStateOf<List<UcpStoreItem>>(emptyList()) }
+    var activeMode by remember(sysSettings.searchMode) { mutableStateOf(sysSettings.searchMode) }
+    var broadAvailable by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var importingId by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf("") }
     var previewItem by remember { mutableStateOf<UcpStoreItem?>(null) }
+    var showFilterSheet by remember { mutableStateOf(false) }
 
-    fun doSearch(nsfw: Boolean = nsfwEnabled) {
+    fun doSearch(overrideMode: String? = null, overrideSources: List<String>? = null) {
+        val useMode = overrideMode ?: sysSettings.searchMode
+        val useSources = overrideSources ?: sysSettings.searchSources
         scope.launch {
             loading = true
             statusText = ""
-            items = UcpApi.searchStore(hostUrl, query, nsfw)
+            val res = UcpApi.searchStore(hostUrl, query, sysSettings.nsfwEnabled, useSources, useMode)
+            items = res.items
+            activeMode = res.mode
+            broadAvailable = res.broadAvailable
             loading = false
         }
     }
 
-    LaunchedEffect(nsfwEnabled) { doSearch(nsfwEnabled) }
+    LaunchedEffect(sysSettings.nsfwEnabled, sysSettings.searchSources, sysSettings.searchMode) {
+        doSearch()
+    }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
@@ -530,42 +549,59 @@ private fun DiscoverTab(
         }
         Spacer(Modifier.height(12.dp))
 
-        // Clean full-width Search field — press Enter/Search on keyboard to search (no Go button!)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search uCp & chub.ai...", color = TextMuted, fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search", tint = TextMuted, modifier = Modifier.size(20.dp)) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = {
-                        query = ""
+        // Clean Search field (Enter/Search on keyboard) + Filter button
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Search characters...", color = TextMuted, fontSize = 14.sp) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Search", tint = TextMuted, modifier = Modifier.size(20.dp)) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = {
+                            query = ""
+                            focusManager.clearFocus()
+                            doSearch()
+                        }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
                         focusManager.clearFocus()
                         doSearch()
-                    }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear", tint = TextMuted, modifier = Modifier.size(18.dp))
                     }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(
-                onSearch = {
-                    focusManager.clearFocus()
-                    doSearch()
-                }
-            ),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = SurfaceCard,
-                unfocusedContainerColor = SurfaceCard,
-                focusedBorderColor = AccentBlue,
-                unfocusedBorderColor = BorderSubtle,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
+                ),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceCard,
+                    unfocusedContainerColor = SurfaceCard,
+                    focusedBorderColor = AccentBlue,
+                    unfocusedBorderColor = BorderSubtle,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
             )
-        )
+
+            IconButton(
+                onClick = { showFilterSheet = true },
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(SurfaceCard)
+                    .border(1.dp, BorderSubtle, CircleShape)
+            ) {
+                Icon(Icons.Filled.Tune, contentDescription = "Search Filters", tint = TextPrimary, modifier = Modifier.size(20.dp))
+            }
+        }
 
         if (statusText.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
@@ -610,7 +646,19 @@ private fun DiscoverTab(
 
             item {
                 Spacer(Modifier.height(4.dp))
-                Text("Discover on Chub.ai", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Discover", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${if (activeMode == "precise") "Precise" else "Broad"} · ${sysSettings.searchSources.size} sources",
+                        color = TextMuted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable { showFilterSheet = true }
+                    )
+                }
             }
 
             if (loading) {
@@ -620,6 +668,31 @@ private fun DiscoverTab(
                     }
                 }
             } else {
+                if (items.isEmpty() && query.isNotBlank()) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                "No exact matches found for \"$query\".",
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                            if (activeMode == "precise") {
+                                Button(
+                                    onClick = { doSearch(overrideMode = "broad") },
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceElevated, contentColor = TextPrimary)
+                                ) {
+                                    Text("Expand to Broader Search", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 items(items) { item ->
                     Row(
                         modifier = Modifier
@@ -639,12 +712,142 @@ private fun DiscoverTab(
                             modifier = Modifier.size(58.dp).clip(CircleShape).background(SurfaceElevated)
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("by ${item.author} · ${item.tokens} tok", color = TextMuted, fontSize = 11.sp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    item.name,
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = SurfaceElevated
+                                ) {
+                                    Text(
+                                        item.sourceLabel,
+                                        color = AccentBlue,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                buildString {
+                                    append("by ${item.author}")
+                                    if (item.tokens > 0) append(" · ${item.tokens} tok")
+                                },
+                                color = TextMuted,
+                                fontSize = 11.sp
+                            )
                             Text(item.tagline, color = TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.Filled.ChevronRight, contentDescription = "Preview", tint = TextMuted)
                     }
+                }
+
+                // Offer 1-tap Broad expansion at bottom of Precise results when more results exist
+                if (activeMode == "precise" && broadAvailable && query.isNotBlank() && items.isNotEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            OutlinedButton(
+                                onClick = { doSearch(overrideMode = "broad") },
+                                shape = RoundedCornerShape(20.dp)
+                            ) {
+                                Text("Show Broader Results", color = TextPrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Search Sources & Precision Filter Sheet
+    if (showFilterSheet) {
+        val allSources = listOf(
+            "chub" to "Chub.ai",
+            "wyvern" to "WyvernChat",
+            "pygmalion" to "Pygmalion"
+        )
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            containerColor = Color(0xFF141418)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Search Filters", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Sources", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        allSources.forEach { (key, label) ->
+                            val selected = sysSettings.searchSources.contains(key)
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    val next = if (selected) {
+                                        val reduced = sysSettings.searchSources - key
+                                        if (reduced.isEmpty()) listOf(key) else reduced
+                                    } else {
+                                        sysSettings.searchSources + key
+                                    }
+                                    onUpdateSearchSettings(next, sysSettings.searchMode)
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Search Precision", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilterChip(
+                            selected = sysSettings.searchMode == "precise",
+                            onClick = { onUpdateSearchSettings(sysSettings.searchSources, "precise") },
+                            label = { Text("Precise") }
+                        )
+                        FilterChip(
+                            selected = sysSettings.searchMode == "broad",
+                            onClick = { onUpdateSearchSettings(sysSettings.searchSources, "broad") },
+                            label = { Text("Broad") }
+                        )
+                    }
+                    Text(
+                        if (sysSettings.searchMode == "precise")
+                            "Precise ranks exact & all-word matches first, hiding unrelated noise. You can expand to Broad anytime."
+                        else
+                            "Broad includes partial & looser tag matches across all enabled sources.",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        showFilterSheet = false
+                        doSearch()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(23.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                ) {
+                    Text("Apply", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -953,6 +1156,7 @@ private fun ChatsTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileTab(
     hostUrl: String,
@@ -960,10 +1164,11 @@ private fun ProfileTab(
     gpuName: String,
     vramUsedMb: Int,
     vramTotalMb: Int,
-    nsfwEnabled: Boolean,
+    sysSettings: UcpSystemSettings,
     personas: List<UcpPersona>,
     activePersona: UcpPersona?,
     onToggleNsfw: (Boolean) -> Unit,
+    onUpdateSearchSettings: (sources: List<String>, mode: String) -> Unit,
     onSelectPersona: (UcpPersona) -> Unit,
     onCreatePersona: (String, String) -> Unit,
     onUpdatePersona: (String, String, String) -> Unit,
@@ -1005,35 +1210,80 @@ private fun ProfileTab(
             }
         }
 
-        // Synced Content Settings (PC Web UI + Mobile uCp)
-        Text("Content Settings", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Row(
+        // Synced Content & Search Settings (PC Web UI + Mobile uCp)
+        Text("Search & Content Settings", color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(SurfaceCard)
                 .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-                .clickable { onToggleNsfw(!nsfwEnabled) }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Allow NSFW Content", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    "Synced across Desktop Web & Mobile Discover search.",
-                    color = TextMuted,
-                    fontSize = 11.sp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleNsfw(!sysSettings.nsfwEnabled) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Allow NSFW Content", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Synced across Desktop Web & Mobile Discover search.",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+                Switch(
+                    checked = sysSettings.nsfwEnabled,
+                    onCheckedChange = onToggleNsfw,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = AccentRuby
+                    )
                 )
             }
-            Switch(
-                checked = nsfwEnabled,
-                onCheckedChange = onToggleNsfw,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = AccentRuby
+
+            HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+
+            Text("Default Search Precision", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = sysSettings.searchMode == "precise",
+                    onClick = { onUpdateSearchSettings(sysSettings.searchSources, "precise") },
+                    label = { Text("Precise") }
                 )
-            )
+                FilterChip(
+                    selected = sysSettings.searchMode == "broad",
+                    onClick = { onUpdateSearchSettings(sysSettings.searchSources, "broad") },
+                    label = { Text("Broad") }
+                )
+            }
+
+            HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+
+            Text("Enabled Discover Sources", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            val allSources = listOf("chub" to "Chub.ai", "wyvern" to "WyvernChat", "pygmalion" to "Pygmalion")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                allSources.forEach { (key, label) ->
+                    val selected = sysSettings.searchSources.contains(key)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            val next = if (selected) {
+                                val reduced = sysSettings.searchSources - key
+                                if (reduced.isEmpty()) listOf(key) else reduced
+                            } else {
+                                sysSettings.searchSources + key
+                            }
+                            onUpdateSearchSettings(next, sysSettings.searchMode)
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
 
         // Personas Section (Select, Add, Edit, Delete)

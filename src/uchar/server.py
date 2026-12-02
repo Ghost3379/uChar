@@ -302,12 +302,15 @@ class SwipeMessageRequest(BaseModel):
 
 
 class StoreImportRequest(BaseModel):
-    full_path: str
-    max_res_url: str
+    source: str = "chub"
+    source_id: str = ""
+    full_path: str = ""
+    max_res_url: str = ""
     avatar_url: str | None = None
     name: str
     tagline: str = ""
     topics: list[str] = []
+    card_data: dict[str, Any] | None = None
 
 
 class DevicePairRequest(BaseModel):
@@ -327,6 +330,8 @@ class AuthChangePasskeyRequest(BaseModel):
 
 class SystemSettingsUpdateRequest(BaseModel):
     nsfw_enabled: bool | None = None
+    search_sources: list[str] | None = None
+    search_mode: str | None = None
 
 
 _pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
@@ -565,30 +570,72 @@ def _get_stored_passkey() -> str:
         return row["value"] if row and row["value"] else "uchar"
 
 
+VALID_SEARCH_SOURCES = ["chub", "wyvern", "pygmalion"]
+
+
 def _get_nsfw_enabled() -> bool:
     with get_db() as conn:
         row = conn.execute("SELECT value FROM system_settings WHERE key = 'nsfw_enabled';").fetchone()
         return bool(row and str(row["value"]).lower() == "true")
 
 
+def _get_search_sources() -> list[str]:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'search_sources';").fetchone()
+        if row and row["value"]:
+            try:
+                parsed = json.loads(row["value"])
+                clean = [s for s in parsed if s in VALID_SEARCH_SOURCES]
+                if clean:
+                    return clean
+            except Exception:
+                pass
+    return list(VALID_SEARCH_SOURCES)
+
+
+def _get_search_mode() -> str:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'search_mode';").fetchone()
+        if row and row["value"] in ("precise", "broad"):
+            return row["value"]
+    return "precise"
+
+
 @app.get("/api/v1/system/settings")
 def get_system_settings():
     return {
         "nsfw_enabled": _get_nsfw_enabled(),
+        "search_sources": _get_search_sources(),
+        "search_mode": _get_search_mode(),
     }
 
 
 @app.patch("/api/v1/system/settings")
 def update_system_settings(req: SystemSettingsUpdateRequest):
-    if req.nsfw_enabled is not None:
-        with get_db() as conn:
+    with get_db() as conn:
+        if req.nsfw_enabled is not None:
             conn.execute(
                 "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('nsfw_enabled', ?, CURRENT_TIMESTAMP);",
                 ("true" if req.nsfw_enabled else "false",),
             )
+        if req.search_sources is not None:
+            clean = [s for s in req.search_sources if s in VALID_SEARCH_SOURCES]
+            if not clean:
+                clean = ["chub"]
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('search_sources', ?, CURRENT_TIMESTAMP);",
+                (json.dumps(clean),),
+            )
+        if req.search_mode in ("precise", "broad"):
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('search_mode', ?, CURRENT_TIMESTAMP);",
+                (req.search_mode,),
+            )
     return {
         "status": "updated",
         "nsfw_enabled": _get_nsfw_enabled(),
+        "search_sources": _get_search_sources(),
+        "search_mode": _get_search_mode(),
     }
 
 
@@ -1318,21 +1365,12 @@ def delete_anchor(anchor_id: int):
     return {"status": "deleted", "id": anchor_id}
 
 
-# --- Discover Store (Live Chub.ai Character PNG Browser & Importer) ---
-@app.get("/api/v1/store/search")
-def store_search(
-    q: str = "",
-    sort: str = "download_count",
-    nsfw: bool = False,
-    page: int = 1,
-    limit: int = 24,
-):
-    """Search live community Character Card V2 PNGs on Chub.ai."""
+# --- Discover Store (Multi-Source: Chub.ai + WyvernChat + Pygmalion.chat) ---
+def _search_chub(q: str, nsfw: bool, sort: str, page: int, per_source: int) -> list[dict[str, Any]]:
     valid_sorts = {"download_count", "star_count", "created_at", "rating", "n_favorites"}
     sort_param = sort if sort in valid_sorts else "download_count"
-
     params: dict[str, Any] = {
-        "first": min(max(limit, 6), 40),
+        "first": min(max(per_source, 8), 40),
         "page": max(page, 1),
         "namespace": "characters",
         "nsfw": "true" if nsfw else "false",
@@ -1340,72 +1378,327 @@ def store_search(
         "sort": sort_param,
         "min_tokens": 50,
     }
-    if q.strip():
-        params["search"] = q.strip()
-
+    if q:
+        params["search"] = q
     url = f"https://api.chub.ai/search?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})
-
     try:
-        with urllib.request.urlopen(req, timeout=12) as res:
+        with urllib.request.urlopen(req, timeout=10) as res:
             raw = json.loads(res.read().decode("utf-8"))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Chub.ai store unreachable: {e}")
+    except Exception:
+        return []
 
-    nodes = raw.get("data", {}).get("nodes", [])
     items = []
-    for n in nodes:
+    for n in raw.get("data", {}).get("nodes", []):
         full_path = n.get("fullPath", "")
         author = full_path.split("/")[0] if "/" in full_path else "Anonymous"
         items.append(
             {
-                "id": str(n.get("id", "")),
+                "id": f"chub:{n.get('id', '')}",
+                "source": "chub",
+                "source_label": "Chub.ai",
+                "source_id": str(n.get("id", "")),
                 "name": n.get("name", "Untitled"),
                 "author": author,
                 "full_path": full_path,
                 "tagline": (n.get("tagline") or "").strip(),
                 "avatar_url": n.get("avatar_url") or "",
                 "max_res_url": n.get("max_res_url") or "",
-                "topics": [t for t in (n.get("topics") or []) if t][:5],
-                "stars": n.get("starCount", 0),
-                "tokens": n.get("nTokens", 0),
+                "topics": [t for t in (n.get("topics") or []) if t][:6],
+                "stars": int(n.get("starCount") or 0),
+                "tokens": int(n.get("nTokens") or 0),
                 "nsfw": bool(n.get("nsfw_image", False)),
             }
         )
+    return items
 
-    return {"items": items, "page": page}
+
+def _search_wyvern(q: str, nsfw: bool, page: int, per_source: int) -> list[dict[str, Any]]:
+    params: dict[str, Any] = {
+        "limit": min(max(per_source, 8), 30),
+        "page": max(page, 1),
+    }
+    if q:
+        params["q"] = q
+    if not nsfw:
+        params["rating"] = "none"
+    url = f"https://api.wyvern.chat/exploreSearch/characters?{urllib.parse.urlencode(params)}"
+    req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            raw = json.loads(res.read().decode("utf-8"))
+    except Exception:
+        return []
+
+    items = []
+    for n in raw.get("results", []):
+        rating = str(n.get("rating") or "none").lower()
+        is_nsfw = rating not in ("none", "sfw", "")
+        if not nsfw and is_nsfw:
+            continue
+        creator = n.get("creator") or {}
+        author = creator.get("displayName") or creator.get("vanityUrl") or "Wyvern Creator"
+        avatar = n.get("avatar") or ""
+        desc = (n.get("description") or "").strip()
+        tagline = (n.get("tagline") or desc[:180]).strip()
+        cid = str(n.get("id") or n.get("_id") or "")
+        items.append(
+            {
+                "id": f"wyvern:{cid}",
+                "source": "wyvern",
+                "source_label": "WyvernChat",
+                "source_id": cid,
+                "name": n.get("name") or "Untitled",
+                "author": author,
+                "full_path": f"wyvern/{cid}",
+                "tagline": tagline,
+                "avatar_url": avatar,
+                "max_res_url": avatar,
+                "topics": [t for t in (n.get("tags") or []) if t][:6],
+                "stars": int(n.get("likes") or 0),
+                "tokens": int(n.get("token_count") or 0),
+                "nsfw": is_nsfw,
+                "card_data": {
+                    "name": n.get("name") or "Untitled",
+                    "description": desc,
+                    "personality": (n.get("personality") or "").strip(),
+                    "scenario": (n.get("scenario") or "").strip(),
+                    "first_mes": (n.get("first_mes") or "").strip(),
+                    "tags": n.get("tags") or [],
+                },
+            }
+        )
+    return items
+
+
+def _search_pygmalion(q: str, nsfw: bool, page: int, per_source: int) -> list[dict[str, Any]]:
+    payload: dict[str, Any] = {
+        "page": max(page, 1),
+        "page_size": min(max(per_source, 8), 30),
+        "order_by": "ORDER_BY_POPULAR",
+    }
+    if q:
+        payload["query"] = q
+    if not nsfw:
+        payload["include_sensitive"] = False
+    else:
+        payload["include_sensitive"] = True
+
+    req = urllib.request.Request(
+        "https://server.pygmalion.chat/galatea.v1.PublicCharacterService/CharacterSearch",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"User-Agent": BROWSER_UA, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as res:
+            raw = json.loads(res.read().decode("utf-8"))
+    except Exception:
+        return []
+
+    items = []
+    for n in raw.get("characters", []):
+        tags = [t for t in (n.get("tags") or []) if t]
+        is_nsfw = any(t.lower() in ("nsfw", "erotica", "smut", "nsfl") for t in tags)
+        if not nsfw and is_nsfw:
+            continue
+        cid = str(n.get("id") or "")
+        owner = n.get("owner") or {}
+        author = owner.get("displayName") or owner.get("username") or "Pygmalion"
+        avatar = n.get("avatarUrl") or ""
+        items.append(
+            {
+                "id": f"pygmalion:{cid}",
+                "source": "pygmalion",
+                "source_label": "Pygmalion",
+                "source_id": cid,
+                "name": n.get("displayName") or "Untitled",
+                "author": author,
+                "full_path": f"pygmalion/{cid}",
+                "tagline": (n.get("description") or "").strip(),
+                "avatar_url": avatar,
+                "max_res_url": avatar,
+                "topics": tags[:6],
+                "stars": int(n.get("stars") or 0),
+                "tokens": int(n.get("personalityTokenCount") or 0),
+                "nsfw": is_nsfw,
+            }
+        )
+    return items
+
+
+def _score_search_item(item: dict[str, Any], q_lower: str, words: list[str]) -> float:
+    name = (item.get("name") or "").lower()
+    tagline = (item.get("tagline") or "").lower()
+    tags_str = " ".join(item.get("topics") or []).lower()
+    combined = f"{name} {tags_str} {tagline}"
+
+    score = 0.0
+    if name == q_lower:
+        score += 120.0
+    elif name.startswith(q_lower):
+        score += 80.0
+    elif q_lower in name:
+        score += 60.0
+
+    if words:
+        if all(w in name for w in words):
+            score += 45.0
+        elif all(w in combined for w in words):
+            score += 28.0
+        else:
+            hits = sum(1 for w in words if w in combined)
+            score += hits * 9.0
+
+    # Popularity tie-breaker
+    stars = int(item.get("stars") or 0)
+    score += min(stars, 500) / 100.0
+    return score
+
+
+@app.get("/api/v1/store/search")
+def store_search(
+    q: str = "",
+    sort: str = "download_count",
+    nsfw: bool | None = None,
+    sources: str | None = None,
+    mode: str | None = None,
+    page: int = 1,
+    limit: int = 24,
+):
+    """Multi-source Discover search (Chub.ai, WyvernChat, Pygmalion) with Precise & Broad modes."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    use_nsfw = _get_nsfw_enabled() if nsfw is None else nsfw
+    use_mode = mode if mode in ("precise", "broad") else _get_search_mode()
+
+    if sources is not None and sources.strip():
+        active_sources = [s.strip().lower() for s in sources.split(",") if s.strip().lower() in VALID_SEARCH_SOURCES]
+    else:
+        active_sources = _get_search_sources()
+    if not active_sources:
+        active_sources = ["chub"]
+
+    q_clean = q.strip()
+    per_source = 24 if use_mode == "broad" else 16
+
+    all_items: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=len(active_sources)) as pool:
+        futures = []
+        if "chub" in active_sources:
+            futures.append(pool.submit(_search_chub, q_clean, use_nsfw, sort, page, per_source))
+        if "wyvern" in active_sources:
+            futures.append(pool.submit(_search_wyvern, q_clean, use_nsfw, page, per_source))
+        if "pygmalion" in active_sources:
+            futures.append(pool.submit(_search_pygmalion, q_clean, use_nsfw, page, per_source))
+        for fut in futures:
+            try:
+                all_items.extend(fut.result(timeout=12))
+            except Exception:
+                pass
+
+    broad_available = False
+    if q_clean:
+        q_lower = q_clean.lower()
+        words = [w for w in re.split(r"\s+", q_lower) if len(w) >= 2]
+        scored = [(item, _score_search_item(item, q_lower, words)) for item in all_items]
+        scored.sort(key=lambda pair: pair[1], reverse=True)
+
+        if use_mode == "precise":
+            strict = [item for item, sc in scored if sc >= 25.0]
+            if len(strict) < len(scored):
+                broad_available = True
+            final_items = strict[:limit]
+        else:
+            final_items = [item for item, _ in scored][: max(limit, 36)]
+    else:
+        # Interleave sources cleanly when browsing trending with empty query
+        by_src: dict[str, list[dict[str, Any]]] = {s: [] for s in active_sources}
+        for it in all_items:
+            by_src.setdefault(it["source"], []).append(it)
+        interleaved: list[dict[str, Any]] = []
+        idx = 0
+        while len(interleaved) < limit:
+            added = False
+            for s in active_sources:
+                bucket = by_src.get(s, [])
+                if idx < len(bucket):
+                    interleaved.append(bucket[idx])
+                    added = True
+            if not added:
+                break
+            idx += 1
+        final_items = interleaved[:limit]
+
+    return {
+        "items": final_items,
+        "page": page,
+        "mode": use_mode,
+        "sources": active_sources,
+        "broad_available": broad_available,
+    }
 
 
 @app.post("/api/v1/store/import")
 def store_import_card(req: StoreImportRequest):
-    """Download the official Chub.ai Character Card V2 PNG, parse metadata, and save to library."""
-    png_url = req.max_res_url or req.avatar_url
-    if not png_url:
-        raise HTTPException(status_code=400, detail="No PNG URL available for this card.")
+    """Import a Character Card V2 from Chub.ai, WyvernChat, or Pygmalion.chat and save to library."""
+    source = (req.source or "chub").lower()
+    img_url = req.max_res_url or req.avatar_url or ""
+    img_bytes = b""
 
-    http_req = urllib.request.Request(png_url, headers={"User-Agent": BROWSER_UA})
-    try:
-        with urllib.request.urlopen(http_req, timeout=15) as res:
-            png_bytes = res.read()
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Failed to download character PNG: {e}")
+    if img_url:
+        http_req = urllib.request.Request(img_url, headers={"User-Agent": BROWSER_UA})
+        try:
+            with urllib.request.urlopen(http_req, timeout=15) as res:
+                img_bytes = res.read()
+        except Exception as e:
+            if source == "chub":
+                raise HTTPException(status_code=502, detail=f"Failed to download character PNG: {e}")
 
-    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", req.full_path)[:48]
+    slug_base = req.full_path or req.name or "character"
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", slug_base)[:48]
     char_id = f"char_{safe_slug}_{uuid.uuid4().hex[:6]}"
-    avatar_filename = f"{char_id}.png"
-    (AVATARS_DIR / avatar_filename).write_bytes(png_bytes)
 
-    try:
-        card_data = parse_png_character_card(png_bytes)
+    avatar_url_local = ""
+    if img_bytes:
+        ext = ".png"
+        if img_bytes[:3] == b"\xff\xd8\xff":
+            ext = ".jpg"
+        elif img_bytes[:4] == b"RIFF" and img_bytes[8:12] == b"WEBP":
+            ext = ".webp"
+        avatar_filename = f"{char_id}{ext}"
+        (AVATARS_DIR / avatar_filename).write_bytes(img_bytes)
+        avatar_url_local = f"/avatars/{avatar_filename}"
+
+    card_data: dict[str, Any] | None = None
+    if source == "wyvern" and req.card_data:
+        card_data = req.card_data
+    elif source == "pygmalion" and req.source_id:
+        try:
+            exp_req = urllib.request.Request(
+                f"https://server.pygmalion.chat/api/export/character/{req.source_id}/v2",
+                headers={"User-Agent": BROWSER_UA},
+            )
+            with urllib.request.urlopen(exp_req, timeout=12) as res:
+                exported = json.loads(res.read().decode("utf-8"))
+                char_obj = exported.get("character", exported)
+                card_data = char_obj.get("data", char_obj)
+        except Exception:
+            card_data = None
+    elif img_bytes:
+        try:
+            card_data = parse_png_character_card(img_bytes)
+        except Exception:
+            card_data = None
+
+    if card_data:
         name, sys_prompt, traits, scenario, first_mes = build_card_fields(card_data, req.name, req.tagline)
-    except Exception:
+    else:
         name = req.name
         sys_prompt = req.tagline or f"You are {req.name}."
         traits = ", ".join(req.topics[:6])
         scenario = ""
         first_mes = ""
-
-    avatar_url_local = f"/avatars/{avatar_filename}"
 
     with get_db() as conn:
         conn.execute(
@@ -1420,6 +1713,7 @@ def store_import_card(req: StoreImportRequest):
         "status": "imported",
         "id": char_id,
         "name": name,
+        "source": source,
         "avatar_path": avatar_url_local,
     }
 
