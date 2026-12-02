@@ -50,3 +50,5 @@ local.properties
 .gradle/
 src/ucp/app/build/
 src/ucp/build/
+*.apk
+!releases/*.apk
