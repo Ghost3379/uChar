@@ -396,6 +396,48 @@ object UcpApi {
         } catch (_: Exception) { false }
     }
 
+    suspend fun deletePersona(hostUrl: String, personaId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/user-personas/$personaId").delete().build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun deleteCharacter(hostUrl: String, charId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/characters/$charId").delete().build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun deleteWorld(hostUrl: String, worldId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/worlds/$worldId").delete().build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun getNsfwEnabled(hostUrl: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/system/settings").get().build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext false
+                JSONObject(res.body?.string().orEmpty()).optBoolean("nsfw_enabled", false)
+            }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun setNsfwEnabled(hostUrl: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply { put("nsfw_enabled", enabled) }
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/system/settings")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
     suspend fun deleteConversation(hostUrl: String, convId: String): Boolean = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("${hostUrl.trimEnd('/')}/api/v1/conversations/$convId").delete().build()

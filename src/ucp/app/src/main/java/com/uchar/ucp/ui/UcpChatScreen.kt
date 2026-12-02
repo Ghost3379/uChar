@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,6 +69,10 @@ fun UcpChatScreen(
 
     var editingMsg by remember { mutableStateOf<UcpMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
+    var selectedMsgId by remember { mutableStateOf<Int?>(null) }
+
+    val density = LocalDensity.current
+    val imeBottom = WindowInsets.ime.getBottom(density)
 
     val combinedMemoryText = remember(anchors) {
         anchors.joinToString("\n") { it.fact }
@@ -108,9 +113,9 @@ fun UcpChatScreen(
 
     LaunchedEffect(conversationId) { loadConversation() }
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length, imeBottom) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
+            listState.scrollToItem(messages.size - 1, scrollOffset = Int.MAX_VALUE)
         }
     }
 
@@ -258,6 +263,7 @@ fun UcpChatScreen(
                 itemsIndexed(messages) { idx, msg ->
                     val isUser = msg.sender == "user"
                     val isLatestBot = !isUser && idx == messages.lastIndex
+                    val isSelected = selectedMsgId == msg.id && msg.id > 0
 
                     if (isUser) {
                         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -266,7 +272,10 @@ fun UcpChatScreen(
                                     .widthIn(max = 300.dp)
                                     .clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
                                     .background(SurfaceElevated)
-                                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                    .border(1.dp, if (isSelected) AccentBlue else BorderSubtle, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                    .clickable(enabled = !isStreaming && msg.id > 0) {
+                                        selectedMsgId = if (isSelected) null else msg.id
+                                    }
                                     .padding(horizontal = 14.dp, vertical = 10.dp)
                             ) {
                                 Text(
@@ -276,12 +285,34 @@ fun UcpChatScreen(
                                     lineHeight = 22.sp
                                 )
                             }
+                            if (isSelected && !isStreaming) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SmallActionCircle(Icons.Outlined.Edit, "Edit") {
+                                        editingMsg = msg
+                                        editDraft = msg.content
+                                        selectedMsgId = null
+                                    }
+                                    SmallActionCircle(Icons.Outlined.Delete, "Delete") {
+                                        selectedMsgId = null
+                                        scope.launch {
+                                            UcpApi.deleteMessage(hostUrl, msg.id)
+                                            loadConversation()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     } else {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.Top
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isStreaming && msg.id > 0 && !isLatestBot) {
+                                        selectedMsgId = if (isSelected) null else msg.id
+                                    }
                             ) {
                                 Box(
                                     modifier = Modifier.size(34.dp).clip(CircleShape).background(SurfaceElevated),
@@ -300,6 +331,29 @@ fun UcpChatScreen(
                                     lineHeight = 22.sp,
                                     modifier = Modifier.weight(1f)
                                 )
+                            }
+
+                            if (!isLatestBot && isSelected && !isStreaming && msg.id > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 44.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SmallActionCircle(Icons.Outlined.Edit, "Edit") {
+                                        editingMsg = msg
+                                        editDraft = msg.content
+                                        selectedMsgId = null
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    SmallActionCircle(Icons.Outlined.Delete, "Delete") {
+                                        selectedMsgId = null
+                                        scope.launch {
+                                            UcpApi.deleteMessage(hostUrl, msg.id)
+                                            loadConversation()
+                                        }
+                                    }
+                                }
                             }
 
                             if (isLatestBot && !isStreaming && msg.id > 0) {

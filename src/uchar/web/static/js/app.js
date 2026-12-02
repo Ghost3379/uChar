@@ -1224,15 +1224,34 @@ document.addEventListener("DOMContentLoaded", () => {
       applyWaveSpeed(parseFloat(rangeWaveSpeed.value));
     });
 
-    // Global NSFW toggle
+    // Global NSFW toggle (synced via backend across PC & Mobile uCp)
     const initialNsfw = localStorage.getItem("uchar_nsfw") === "true";
     setNsfwToggleUi(initialNsfw);
-    btnSettingNsfw.addEventListener("click", () => {
-      const next = !(localStorage.getItem("uchar_nsfw") === "true");
+    fetch("/api/v1/system/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data.nsfw_enabled === "boolean") {
+          localStorage.setItem("uchar_nsfw", String(data.nsfw_enabled));
+          storeState.nsfw = data.nsfw_enabled;
+          setNsfwToggleUi(data.nsfw_enabled);
+          syncStoreNsfwButton();
+        }
+      })
+      .catch(() => {});
+
+    btnSettingNsfw.addEventListener("click", async () => {
+      const next = !storeState.nsfw;
       localStorage.setItem("uchar_nsfw", String(next));
       storeState.nsfw = next;
       setNsfwToggleUi(next);
       syncStoreNsfwButton();
+      try {
+        await fetch("/api/v1/system/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nsfw_enabled: next }),
+        });
+      } catch (_) {}
     });
 
     // Chat Settings sliders (Max Response Length + Creativity/Temperature)

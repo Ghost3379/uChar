@@ -325,6 +325,10 @@ class AuthChangePasskeyRequest(BaseModel):
     new_passkey: str
 
 
+class SystemSettingsUpdateRequest(BaseModel):
+    nsfw_enabled: bool | None = None
+
+
 _pending_pair_codes: dict[str, float] = {}  # code -> expiry_timestamp
 
 
@@ -554,11 +558,38 @@ def apply_system_update():
     }
 
 
-# --- Unified Passkey Auth (Synced across PC & Mobile uCp) ---
+# --- Unified Passkey Auth & Synced System Settings (PC & Mobile uCp) ---
 def _get_stored_passkey() -> str:
     with get_db() as conn:
         row = conn.execute("SELECT value FROM system_settings WHERE key = 'passkey';").fetchone()
         return row["value"] if row and row["value"] else "uchar"
+
+
+def _get_nsfw_enabled() -> bool:
+    with get_db() as conn:
+        row = conn.execute("SELECT value FROM system_settings WHERE key = 'nsfw_enabled';").fetchone()
+        return bool(row and str(row["value"]).lower() == "true")
+
+
+@app.get("/api/v1/system/settings")
+def get_system_settings():
+    return {
+        "nsfw_enabled": _get_nsfw_enabled(),
+    }
+
+
+@app.patch("/api/v1/system/settings")
+def update_system_settings(req: SystemSettingsUpdateRequest):
+    if req.nsfw_enabled is not None:
+        with get_db() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO system_settings (key, value, updated_at) VALUES ('nsfw_enabled', ?, CURRENT_TIMESTAMP);",
+                ("true" if req.nsfw_enabled else "false",),
+            )
+    return {
+        "status": "updated",
+        "nsfw_enabled": _get_nsfw_enabled(),
+    }
 
 
 @app.post("/api/v1/auth/verify")
