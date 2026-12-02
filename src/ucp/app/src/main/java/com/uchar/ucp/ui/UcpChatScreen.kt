@@ -1,7 +1,9 @@
 package com.uchar.ucp.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,12 +51,27 @@ fun UcpChatScreen(
 
     var messages by remember { mutableStateOf<List<UcpMessage>>(emptyList()) }
     var anchors by remember { mutableStateOf<List<UcpAnchor>>(emptyList()) }
+    var personas by remember { mutableStateOf<List<UcpPersona>>(emptyList()) }
+
+    var activePersonaId by remember { mutableStateOf("") }
+    var currentPlayerName by remember { mutableStateOf(playerName) }
+    var currentPersonaAvatarUrl by remember { mutableStateOf(personaAvatarUrl) }
+    var currentAvatarUrl by remember { mutableStateOf(avatarUrl) }
+    var firstMes by remember { mutableStateOf("") }
+
     var inputText by remember { mutableStateOf("") }
     var isStreaming by remember { mutableStateOf(false) }
+
     var showMenuSheet by remember { mutableStateOf(false) }
+    var showCharacterDetails by remember { mutableStateOf(false) }
+    var memoryOverlayTab by remember { mutableStateOf<Int?>(null) } // null=closed, 0=BotMemory, 1=Persona
+
     var editingMsg by remember { mutableStateOf<UcpMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
-    var newAnchorDraft by remember { mutableStateOf("") }
+
+    val combinedMemoryText = remember(anchors) {
+        anchors.joinToString("\n") { it.fact }
+    }
 
     fun loadConversation() {
         scope.launch {
@@ -62,6 +79,29 @@ fun UcpChatScreen(
             if (detail != null) {
                 messages = detail.messages
                 anchors = detail.anchors
+                if (detail.userPersonaId.isNotBlank()) activePersonaId = detail.userPersonaId
+                if (detail.playerName.isNotBlank()) currentPlayerName = detail.playerName
+                if (detail.playerAvatarPath.isNotBlank()) {
+                    currentPersonaAvatarUrl = UcpApi.resolveMediaUrl(hostUrl, detail.playerAvatarPath)
+                }
+                if (detail.entityAvatarPath.isNotBlank()) {
+                    currentAvatarUrl = UcpApi.resolveMediaUrl(hostUrl, detail.entityAvatarPath)
+                }
+                firstMes = detail.firstMes.ifBlank {
+                    detail.messages.firstOrNull { it.sender != "user" }?.content.orEmpty()
+                }
+            }
+            val loadedPersonas = UcpApi.listPersonas(hostUrl)
+            personas = loadedPersonas
+            if (activePersonaId.isBlank()) {
+                val matched = loadedPersonas.firstOrNull { it.name.equals(currentPlayerName, ignoreCase = true) }
+                    ?: loadedPersonas.firstOrNull { it.isDefault }
+                    ?: loadedPersonas.firstOrNull()
+                if (matched != null) {
+                    activePersonaId = matched.id
+                    currentPlayerName = matched.name
+                    currentPersonaAvatarUrl = UcpApi.resolveMediaUrl(hostUrl, matched.avatarPath)
+                }
             }
         }
     }
@@ -74,12 +114,20 @@ fun UcpChatScreen(
         }
     }
 
+    BackHandler(enabled = showCharacterDetails || memoryOverlayTab != null) {
+        if (memoryOverlayTab != null) {
+            memoryOverlayTab = null
+        } else if (showCharacterDetails) {
+            showCharacterDetails = false
+        }
+    }
+
     fun triggerStream(userText: String, regenerate: Boolean) {
         if (isStreaming) return
         isStreaming = true
 
         if (!regenerate) {
-            val tempUser = UcpMessage(-1, "user", playerName, userText, listOf(userText), 0)
+            val tempUser = UcpMessage(-1, "user", currentPlayerName, userText, listOf(userText), 0)
             val tempBot = UcpMessage(-2, "character", title, "", listOf(""), 0)
             messages = messages + tempUser + tempBot
         } else if (messages.isNotEmpty() && messages.last().sender != "user") {
@@ -125,261 +173,347 @@ fun UcpChatScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgObsidian)
-            .imePadding()
-    ) {
-        // Top Bar (Chai-style clean header, ZERO ads!)
-        Row(
+    Box(modifier = Modifier.fillMaxSize().background(BgObsidian)) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxSize()
+                .background(BgObsidian)
+                .imePadding()
         ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(20.dp))
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("uCp", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = SurfaceElevated,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(13.dp))
-                        Text(gpuName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-
-            IconButton(
-                onClick = { showMenuSheet = true },
-                modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated)
-            ) {
-                Icon(Icons.Filled.Menu, contentDescription = "Mind Drawer", tint = TextPrimary, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        // Character Pill Banner
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(SurfaceCard)
-                .border(1.dp, BorderSubtle, RoundedCornerShape(24.dp))
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier.size(32.dp).clip(CircleShape).background(SurfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                if (avatarUrl.isNotBlank()) {
-                    AsyncImage(model = avatarUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Text(title.take(2).uppercase(), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(playerName, color = TextMuted, fontSize = 11.sp)
-        }
-
-        // Messages Stream
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
-            contentPadding = PaddingValues(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            itemsIndexed(messages) { idx, msg ->
-                val isUser = msg.sender == "user"
-                val isLatestBot = !isUser && idx == messages.lastIndex
-
-                if (isUser) {
-                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                        Box(
-                            modifier = Modifier
-                                .widthIn(max = 300.dp)
-                                .clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
-                                .background(SurfaceElevated)
-                                .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = formatRoleplayAnnotated(msg.content),
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp
-                            )
-                        }
-                    }
-                } else {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Box(
-                                modifier = Modifier.size(34.dp).clip(CircleShape).background(SurfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (avatarUrl.isNotBlank()) {
-                                    AsyncImage(model = avatarUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                } else {
-                                    Text(title.take(1).uppercase(), color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Text(
-                                text = formatRoleplayAnnotated(msg.content.ifBlank { "..." }),
-                                color = TextPrimary,
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        // Chai-style circular action buttons under latest AI reply (Edit, Swipes, Regenerate, Delete)
-                        if (isLatestBot && !isStreaming && msg.id > 0) {
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(start = 44.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (msg.swipes.size > 1) {
-                                    IconButton(
-                                        onClick = {
-                                            if (msg.swipeIndex > 0) {
-                                                scope.launch {
-                                                    UcpApi.swipeMessage(hostUrl, msg.id, msg.swipeIndex - 1)
-                                                    loadConversation()
-                                                }
-                                            }
-                                        },
-                                        enabled = msg.swipeIndex > 0,
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Filled.ChevronLeft, contentDescription = "Prev", tint = TextSecondary)
-                                    }
-                                    Text(
-                                        "${msg.swipeIndex + 1}/${msg.swipes.size}",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            if (msg.swipeIndex < msg.swipes.size - 1) {
-                                                scope.launch {
-                                                    UcpApi.swipeMessage(hostUrl, msg.id, msg.swipeIndex + 1)
-                                                    loadConversation()
-                                                }
-                                            }
-                                        },
-                                        enabled = msg.swipeIndex < msg.swipes.size - 1,
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Filled.ChevronRight, contentDescription = "Next", tint = TextSecondary)
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                }
-
-                                SmallActionCircle(Icons.Outlined.Edit, "Edit") {
-                                    editingMsg = msg
-                                    editDraft = msg.content
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                SmallActionCircle(Icons.Filled.Refresh, "Regenerate") {
-                                    triggerStream("", regenerate = true)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                SmallActionCircle(Icons.Outlined.Delete, "Delete") {
-                                    scope.launch {
-                                        UcpApi.deleteMessage(hostUrl, msg.id)
-                                        loadConversation()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom Pill Input Bar (with Persona Avatar on left!)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+            // Top Bar (clean header, ZERO ads)
             Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(SurfaceCard)
-                    .border(1.dp, BorderSubtle, RoundedCornerShape(26.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Box(
-                    modifier = Modifier.size(34.dp).clip(CircleShape).background(SurfaceElevated),
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated)
                 ) {
-                    if (personaAvatarUrl.isNotBlank()) {
-                        AsyncImage(model = personaAvatarUrl, contentDescription = playerName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    } else {
-                        Text(playerName.take(1).uppercase(), color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("uCp", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SurfaceElevated,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(13.dp))
+                            Text(gpuName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
-                TextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    placeholder = { Text("Type a message...", color = TextMuted, fontSize = 14.sp) },
-                    maxLines = 4,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    modifier = Modifier.weight(1f)
-                )
+
+                IconButton(
+                    onClick = { showMenuSheet = true },
+                    modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated)
+                ) {
+                    Icon(Icons.Filled.Menu, contentDescription = "Menu", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                }
             }
 
-            IconButton(
-                onClick = {
-                    val trimmed = inputText.trim()
-                    if (trimmed.isNotEmpty() && !isStreaming) {
-                        inputText = ""
-                        triggerStream(trimmed, regenerate = false)
+            // Clickable Character Pill Banner -> Opens Character Details!
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(SurfaceCard)
+                    .border(1.dp, BorderSubtle, RoundedCornerShape(24.dp))
+                    .clickable { showCharacterDetails = true }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(32.dp).clip(CircleShape).background(SurfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (currentAvatarUrl.isNotBlank()) {
+                        AsyncImage(model = currentAvatarUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Text(title.take(2).uppercase(), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(currentPlayerName, color = TextMuted, fontSize = 11.sp)
+            }
+
+            // Messages Stream
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+                contentPadding = PaddingValues(vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                itemsIndexed(messages) { idx, msg ->
+                    val isUser = msg.sender == "user"
+                    val isLatestBot = !isUser && idx == messages.lastIndex
+
+                    if (isUser) {
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = 300.dp)
+                                    .clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                    .background(SurfaceElevated)
+                                    .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = formatRoleplayAnnotated(msg.content),
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp
+                                )
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(34.dp).clip(CircleShape).background(SurfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (currentAvatarUrl.isNotBlank()) {
+                                        AsyncImage(model = currentAvatarUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        Text(title.take(1).uppercase(), color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text(
+                                    text = formatRoleplayAnnotated(msg.content.ifBlank { "..." }),
+                                    color = TextPrimary,
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (isLatestBot && !isStreaming && msg.id > 0) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 44.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (msg.swipes.size > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                if (msg.swipeIndex > 0) {
+                                                    scope.launch {
+                                                        UcpApi.swipeMessage(hostUrl, msg.id, msg.swipeIndex - 1)
+                                                        loadConversation()
+                                                    }
+                                                }
+                                            },
+                                            enabled = msg.swipeIndex > 0,
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Prev", tint = TextSecondary)
+                                        }
+                                        Text(
+                                            "${msg.swipeIndex + 1}/${msg.swipes.size}",
+                                            color = TextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                if (msg.swipeIndex < msg.swipes.size - 1) {
+                                                    scope.launch {
+                                                        UcpApi.swipeMessage(hostUrl, msg.id, msg.swipeIndex + 1)
+                                                        loadConversation()
+                                                    }
+                                                }
+                                            },
+                                            enabled = msg.swipeIndex < msg.swipes.size - 1,
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Filled.ChevronRight, contentDescription = "Next", tint = TextSecondary)
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+
+                                    SmallActionCircle(Icons.Outlined.Edit, "Edit") {
+                                        editingMsg = msg
+                                        editDraft = msg.content
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    SmallActionCircle(Icons.Filled.Refresh, "Regenerate") {
+                                        triggerStream("", regenerate = true)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    SmallActionCircle(Icons.Outlined.Delete, "Delete") {
+                                        scope.launch {
+                                            UcpApi.deleteMessage(hostUrl, msg.id)
+                                            loadConversation()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bottom Pill Input Bar (clickable Persona Avatar Circle on left -> opens MEMORY & Personas!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(SurfaceCard)
+                        .border(1.dp, BorderSubtle, RoundedCornerShape(26.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceElevated)
+                            .border(1.dp, BorderSubtle, CircleShape)
+                            .clickable { memoryOverlayTab = 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (currentPersonaAvatarUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = currentPersonaAvatarUrl,
+                                contentDescription = currentPlayerName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                currentPlayerName.take(1).uppercase(),
+                                color = TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    TextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        placeholder = { Text("Type a message...", color = TextMuted, fontSize = 14.sp) },
+                        maxLines = 4,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val trimmed = inputText.trim()
+                        if (trimmed.isNotEmpty() && !isStreaming) {
+                            inputText = ""
+                            triggerStream(trimmed, regenerate = false)
+                        }
+                    },
+                    enabled = inputText.isNotBlank() && !isStreaming,
+                    modifier = Modifier.size(46.dp).clip(CircleShape).background(SurfaceElevated).border(1.dp, BorderSubtle, CircleShape)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Send",
+                        tint = if (inputText.isNotBlank()) AccentBlue else TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // Character Details Overlay (tapping top character header pill)
+        if (showCharacterDetails) {
+            CharacterDetailsOverlay(
+                gpuName = gpuName,
+                title = title,
+                avatarUrl = currentAvatarUrl,
+                firstMessage = firstMes,
+                memoryText = combinedMemoryText,
+                messageCount = messages.size,
+                onContinueChatting = { showCharacterDetails = false },
+                onOpenMemoryEditor = {
+                    showCharacterDetails = false
+                    memoryOverlayTab = 0
+                },
+                onOpenMenu = { showMenuSheet = true }
+            )
+        }
+
+        // Unified MEMORY & Personas Overlay (tapping avatar circle in writing field or Memory/Persona menu)
+        memoryOverlayTab?.let { initialTab ->
+            MemoryAndPersonaOverlay(
+                hostUrl = hostUrl,
+                initialTab = initialTab,
+                characterName = title,
+                characterAvatarUrl = currentAvatarUrl,
+                memoryText = combinedMemoryText,
+                personas = personas,
+                activePersonaId = activePersonaId,
+                activePersonaName = currentPlayerName,
+                activePersonaAvatarUrl = currentPersonaAvatarUrl,
+                onSaveMemory = { newText ->
+                    scope.launch {
+                        UcpApi.saveConversationMemory(hostUrl, conversationId, newText)
+                        loadConversation()
                     }
                 },
-                enabled = inputText.isNotBlank() && !isStreaming,
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(SurfaceElevated).border(1.dp, BorderSubtle, CircleShape)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = if (inputText.isNotBlank()) AccentBlue else TextMuted, modifier = Modifier.size(20.dp))
-            }
+                onSelectPersona = { p ->
+                    activePersonaId = p.id
+                    currentPlayerName = p.name
+                    currentPersonaAvatarUrl = UcpApi.resolveMediaUrl(hostUrl, p.avatarPath)
+                    scope.launch {
+                        UcpApi.updateConversationPersona(hostUrl, conversationId, p.id)
+                        loadConversation()
+                    }
+                },
+                onCreatePersona = { name, bio ->
+                    scope.launch {
+                        if (UcpApi.createPersona(hostUrl, name, bio)) {
+                            personas = UcpApi.listPersonas(hostUrl)
+                        }
+                    }
+                },
+                onUpdatePersona = { id, name, bio ->
+                    scope.launch {
+                        if (UcpApi.updatePersona(hostUrl, id, name, bio)) {
+                            personas = UcpApi.listPersonas(hostUrl)
+                            if (id == activePersonaId) currentPlayerName = name
+                        }
+                    }
+                },
+                onBack = { memoryOverlayTab = null }
+            )
         }
     }
 
-    // Slide-Up Mind Drawer Bottom Sheet (replaces Chai's "My Tasks / Pieces" sheet!)
+    // Clean Bottom Menu Sheet (Memory / My Persona / Character Details)
     if (showMenuSheet) {
         ModalBottomSheet(
             onDismissRequest = { showMenuSheet = false },
@@ -388,62 +522,33 @@ fun UcpChatScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Mind Drawer · Tier 1 Memory", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("Permanent facts always injected into $title's brain.", color = TextSecondary, fontSize = 12.sp)
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newAnchorDraft,
-                        onValueChange = { newAnchorDraft = it },
-                        placeholder = { Text("Pin permanent fact...", fontSize = 13.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val fact = newAnchorDraft.trim()
-                            if (fact.isNotEmpty()) {
-                                scope.launch {
-                                    UcpApi.addAnchor(hostUrl, conversationId, fact)
-                                    newAnchorDraft = ""
-                                    loadConversation()
-                                }
-                            }
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = BgObsidian)
-                    ) {
-                        Text("Pin", fontWeight = FontWeight.SemiBold)
+                Text("General", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceElevated)
+                ) {
+                    MenuSheetRow("Memory") {
+                        showMenuSheet = false
+                        showCharacterDetails = false
+                        memoryOverlayTab = 0
                     }
-                }
-
-                if (anchors.isEmpty()) {
-                    Text("No pinned anchors yet.", color = TextMuted, fontSize = 13.sp)
-                } else {
-                    anchors.forEach { a ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SurfaceElevated)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(a.fact, color = TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            IconButton(onClick = {
-                                scope.launch {
-                                    UcpApi.deleteAnchor(hostUrl, a.id)
-                                    loadConversation()
-                                }
-                            }) {
-                                Icon(Icons.Outlined.Delete, contentDescription = "Delete", tint = TextMuted, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                    HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+                    MenuSheetRow("My Persona") {
+                        showMenuSheet = false
+                        showCharacterDetails = false
+                        memoryOverlayTab = 1
+                    }
+                    HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+                    MenuSheetRow("Character Details") {
+                        showMenuSheet = false
+                        memoryOverlayTab = null
+                        showCharacterDetails = true
                     }
                 }
             }
@@ -483,6 +588,21 @@ fun UcpChatScreen(
                 TextButton(onClick = { editingMsg = null }) { Text("Cancel", color = TextSecondary) }
             }
         )
+    }
+}
+
+@Composable
+private fun MenuSheetRow(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
     }
 }
 

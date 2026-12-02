@@ -51,7 +51,7 @@ fun UcpMainShell(
     onUnpair: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Discover, 2=Create, 3=Chats, 4=Profile
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Discover, 1=Create, 2=Chats, 3=Profile
 
     var characters by remember { mutableStateOf<List<UcpCharacter>>(emptyList()) }
     var worlds by remember { mutableStateOf<List<UcpWorld>>(emptyList()) }
@@ -109,11 +109,10 @@ fun UcpMainShell(
                 modifier = Modifier.height(66.dp)
             ) {
                 val items = listOf(
-                    Triple(0, Icons.Filled.AutoAwesome, "Library"),
-                    Triple(1, Icons.Filled.Search, "Discover"),
-                    Triple(2, Icons.Outlined.AddCircleOutline, "Create"),
-                    Triple(3, Icons.Filled.ChatBubble, "Chats"),
-                    Triple(4, Icons.Outlined.AccountCircle, "Profile")
+                    Triple(0, Icons.Filled.Search, "Discover"),
+                    Triple(1, Icons.Outlined.AddCircleOutline, "Create"),
+                    Triple(2, Icons.Filled.ChatBubble, "Chats"),
+                    Triple(3, Icons.Outlined.AccountCircle, "Profile")
                 )
                 items.forEach { (idx, icon, label) ->
                     val selected = activeTab == idx
@@ -121,7 +120,7 @@ fun UcpMainShell(
                         selected = selected,
                         onClick = {
                             activeTab = idx
-                            if (idx == 0 || idx == 3 || idx == 4) refreshAll()
+                            if (idx == 0 || idx == 2 || idx == 3) refreshAll()
                         },
                         icon = {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -153,27 +152,24 @@ fun UcpMainShell(
                 .background(BgObsidian)
         ) {
             when (activeTab) {
-                0 -> LibraryTab(
+                0 -> DiscoverTab(
                     hostUrl = hostUrl,
                     gpuName = gpuName,
                     characters = characters,
                     worlds = worlds,
                     onTapCharacter = { c -> launchEntity("character", c.id, c.name, c.avatarPath) },
                     onTapWorld = { w -> launchEntity("world", w.id, w.name, w.bannerPath) },
-                    onOpenSovereign = { showSovereignModal = true }
-                )
-                1 -> DiscoverTab(
-                    hostUrl = hostUrl,
+                    onOpenSovereign = { showSovereignModal = true },
                     onImported = { refreshAll() }
                 )
-                2 -> CreateTab(
+                1 -> CreateTab(
                     hostUrl = hostUrl,
                     onCreated = {
                         refreshAll()
                         activeTab = 0
                     }
                 )
-                3 -> ChatsTab(
+                2 -> ChatsTab(
                     hostUrl = hostUrl,
                     conversations = conversations,
                     characters = characters,
@@ -195,7 +191,7 @@ fun UcpMainShell(
                         }
                     }
                 )
-                4 -> ProfileTab(
+                3 -> ProfileTab(
                     hostUrl = hostUrl,
                     hostName = hostName,
                     gpuName = gpuName,
@@ -216,140 +212,6 @@ fun UcpMainShell(
             gpuName = gpuName,
             onDismiss = { showSovereignModal = false }
         )
-    }
-}
-
-@Composable
-private fun LibraryTab(
-    hostUrl: String,
-    gpuName: String,
-    characters: List<UcpCharacter>,
-    worlds: List<UcpWorld>,
-    onTapCharacter: (UcpCharacter) -> Unit,
-    onTapWorld: (UcpWorld) -> Unit,
-    onOpenSovereign: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("uCp", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Surface(
-                    onClick = onOpenSovereign,
-                    shape = RoundedCornerShape(20.dp),
-                    color = SurfaceElevated,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(Modifier.size(7.dp).background(Color(0xFF10B981), CircleShape))
-                        Text("$gpuName · \$0", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
-
-        // Instagram-style horizontal Stories strip of your installed bots & worlds
-        if (characters.isNotEmpty() || worlds.isNotEmpty()) {
-            item {
-                Text("Your Library", color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(worlds) { w ->
-                        StoryBubble(
-                            name = w.name,
-                            imageUrl = UcpApi.resolveMediaUrl(hostUrl, w.bannerPath),
-                            ringColor = Color(0xFFF59E0B),
-                            onClick = { onTapWorld(w) }
-                        )
-                    }
-                    items(characters) { c ->
-                        StoryBubble(
-                            name = c.name,
-                            imageUrl = UcpApi.resolveMediaUrl(hostUrl, c.avatarPath),
-                            ringColor = AccentBlue,
-                            onClick = { onTapCharacter(c) }
-                        )
-                    }
-                }
-            }
-        }
-
-        if (characters.isEmpty() && worlds.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "No characters yet. Open Discover or Create below.",
-                        color = TextSecondary,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
-
-        items(worlds) { w ->
-            LibraryRowCard(
-                title = w.name,
-                subtitle = w.description,
-                badge = "WORLD",
-                imageUrl = UcpApi.resolveMediaUrl(hostUrl, w.bannerPath),
-                onClick = { onTapWorld(w) }
-            )
-        }
-
-        items(characters) { c ->
-            LibraryRowCard(
-                title = c.name,
-                subtitle = c.traits.ifBlank { c.systemPrompt },
-                badge = "CHARACTER",
-                imageUrl = UcpApi.resolveMediaUrl(hostUrl, c.avatarPath),
-                onClick = { onTapCharacter(c) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun StoryBubble(name: String, imageUrl: String, ringColor: Color, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(68.dp).clickable { onClick() }
-    ) {
-        Box(
-            modifier = Modifier
-                .size(62.dp)
-                .border(2.dp, ringColor, CircleShape)
-                .padding(3.dp)
-                .clip(CircleShape)
-                .background(SurfaceElevated),
-            contentAlignment = Alignment.Center
-        ) {
-            if (imageUrl.isNotBlank()) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(name.take(2).uppercase(), color = TextPrimary, fontWeight = FontWeight.Bold)
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(name, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -397,7 +259,16 @@ private fun LibraryRowCard(
 }
 
 @Composable
-private fun DiscoverTab(hostUrl: String, onImported: () -> Unit) {
+private fun DiscoverTab(
+    hostUrl: String,
+    gpuName: String,
+    characters: List<UcpCharacter>,
+    worlds: List<UcpWorld>,
+    onTapCharacter: (UcpCharacter) -> Unit,
+    onTapWorld: (UcpWorld) -> Unit,
+    onOpenSovereign: () -> Unit,
+    onImported: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var nsfw by remember { mutableStateOf(false) }
@@ -419,14 +290,35 @@ private fun DiscoverTab(hostUrl: String, onImported: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(14.dp))
-        Text("uCp Discover", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("uCp", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Surface(
+                onClick = onOpenSovereign,
+                shape = RoundedCornerShape(20.dp),
+                color = SurfaceElevated,
+                border = androidx.compose.foundation.BorderStroke(1.dp, BorderSubtle)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(Modifier.size(7.dp).background(Color(0xFF10B981), CircleShape))
+                    Text("$gpuName · \$0", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search chub.ai...", color = TextMuted, fontSize = 14.sp) },
+                placeholder = { Text("Search uCp & chub.ai...", color = TextMuted, fontSize = 14.sp) },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.weight(1f),
@@ -455,7 +347,7 @@ private fun DiscoverTab(hostUrl: String, onImported: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                if (statusText.isNotBlank()) statusText else "Zero ads · Direct PNG cards from chub.ai",
+                if (statusText.isNotBlank()) statusText else "Zero ads · Local RTX + Chub.ai",
                 color = TextSecondary,
                 fontSize = 12.sp
             )
@@ -469,15 +361,51 @@ private fun DiscoverTab(hostUrl: String, onImported: () -> Unit) {
             )
         }
 
-        if (loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = AccentBlue)
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Installed Worlds & Characters on your uChar Host
+            val qLower = query.trim().lowercase()
+            val matchingWorlds = worlds.filter { qLower.isBlank() || it.name.lowercase().contains(qLower) }
+            val matchingChars = characters.filter { qLower.isBlank() || it.name.lowercase().contains(qLower) }
+
+            if (matchingWorlds.isNotEmpty() || matchingChars.isNotEmpty()) {
+                item {
+                    Text("Your Bots & Worlds", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                items(matchingWorlds) { w ->
+                    LibraryRowCard(
+                        title = w.name,
+                        subtitle = w.description,
+                        badge = "WORLD",
+                        imageUrl = UcpApi.resolveMediaUrl(hostUrl, w.bannerPath),
+                        onClick = { onTapWorld(w) }
+                    )
+                }
+                items(matchingChars) { c ->
+                    LibraryRowCard(
+                        title = c.name,
+                        subtitle = c.traits.ifBlank { c.systemPrompt },
+                        badge = "CHARACTER",
+                        imageUrl = UcpApi.resolveMediaUrl(hostUrl, c.avatarPath),
+                        onClick = { onTapCharacter(c) }
+                    )
+                }
             }
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text("Trending on Chub.ai", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+
+            if (loading) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = AccentBlue)
+                    }
+                }
+            } else {
                 items(items) { item ->
                     Row(
                         modifier = Modifier
@@ -506,7 +434,7 @@ private fun DiscoverTab(hostUrl: String, onImported: () -> Unit) {
                                     importingId = item.id
                                     val ok = UcpApi.importStoreItem(hostUrl, item)
                                     importingId = null
-                                    statusText = if (ok) "Added ${item.name} to your library" else "Import failed"
+                                    statusText = if (ok) "Added ${item.name} to Your Bots" else "Import failed"
                                     if (ok) onImported()
                                 }
                             },

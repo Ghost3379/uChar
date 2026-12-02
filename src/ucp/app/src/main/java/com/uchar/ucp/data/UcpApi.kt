@@ -100,7 +100,13 @@ data class UcpConversationDetail(
     val id: String,
     val title: String,
     val mode: String,
+    val userPersonaId: String,
     val playerName: String,
+    val playerAvatarPath: String,
+    val firstMes: String,
+    val scenario: String,
+    val entityAvatarPath: String,
+    val messageCount: Int,
     val messages: List<UcpMessage>,
     val anchors: List<UcpAnchor>
 )
@@ -325,12 +331,69 @@ object UcpApi {
                     id = conv.optString("id"),
                     title = conv.optString("title"),
                     mode = conv.optString("mode"),
-                    playerName = conv.optString("player_name", "Player"),
+                    userPersonaId = if (conv.isNull("user_persona_id")) "" else conv.optString("user_persona_id", ""),
+                    playerName = conv.optString("player_name", "Player").ifBlank { "Player" },
+                    playerAvatarPath = if (conv.isNull("player_avatar_path")) "" else conv.optString("player_avatar_path", ""),
+                    firstMes = if (conv.isNull("first_mes")) "" else conv.optString("first_mes", ""),
+                    scenario = if (conv.isNull("scenario")) "" else conv.optString("scenario", ""),
+                    entityAvatarPath = if (conv.isNull("entity_avatar_path")) "" else conv.optString("entity_avatar_path", ""),
+                    messageCount = conv.optInt("message_count", messages.size),
                     messages = messages,
                     anchors = anchors
                 )
             }
         } catch (_: Exception) { null }
+    }
+
+    suspend fun updateConversationPersona(hostUrl: String, convId: String, personaId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply { put("user_persona_id", personaId) }
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/conversations/$convId/persona")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun saveConversationMemory(hostUrl: String, convId: String, text: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply { put("text", text) }
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/conversations/$convId/memory")
+                .put(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun createPersona(hostUrl: String, name: String, bio: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("name", name)
+                put("bio", bio)
+                put("is_default", false)
+            }
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/user-personas")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
+    }
+
+    suspend fun updatePersona(hostUrl: String, personaId: String, name: String, bio: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("name", name)
+                put("bio", bio)
+            }
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/user-personas/$personaId")
+                .patch(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) { false }
     }
 
     suspend fun deleteConversation(hostUrl: String, convId: String): Boolean = withContext(Dispatchers.IO) {

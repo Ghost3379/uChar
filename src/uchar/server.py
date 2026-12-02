@@ -270,6 +270,19 @@ class CreateUserPersonaRequest(BaseModel):
     is_default: bool = False
 
 
+class UpdateUserPersonaRequest(BaseModel):
+    name: str
+    bio: str = ""
+
+
+class UpdateConversationPersonaRequest(BaseModel):
+    user_persona_id: str
+
+
+class UpdateConversationMemoryRequest(BaseModel):
+    text: str
+
+
 class AnchorActionRequest(BaseModel):
     conversation_id: str
     fact: str
@@ -806,6 +819,19 @@ def set_default_user_persona(persona_id: str):
     return {"status": "ok", "default_id": persona_id}
 
 
+@app.patch("/api/v1/user-personas/{persona_id}")
+def update_user_persona(persona_id: str, req: UpdateUserPersonaRequest):
+    name = req.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Persona name cannot be empty.")
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE user_personas SET name = ?, bio = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (name, req.bio.strip(), persona_id),
+        )
+    return {"status": "updated", "id": persona_id, "name": name, "bio": req.bio.strip()}
+
+
 @app.delete("/api/v1/user-personas/{persona_id}")
 def delete_user_persona(persona_id: str):
     avatar_path = None
@@ -946,9 +972,18 @@ def get_conversation(conv_id: str):
         cursor.execute(
             """
             SELECT c.id, c.mode, c.character_id, c.world_id, c.user_persona_id, c.title,
-                   u.name as player_name
+                   u.name as player_name,
+                   u.avatar_path as player_avatar_path,
+                   ch.first_mes as char_first_mes,
+                   ch.scenario as char_scenario,
+                   ch.avatar_path as char_avatar_path,
+                   w.description as world_description,
+                   w.world_rules as world_rules,
+                   w.banner_path as world_banner_path
             FROM conversations c
             LEFT JOIN user_personas u ON c.user_persona_id = u.id
+            LEFT JOIN characters ch ON c.character_id = ch.id
+            LEFT JOIN worlds w ON c.world_id = w.id
             WHERE c.id = ?;
             """,
             (conv_id,),
@@ -971,15 +1006,55 @@ def get_conversation(conv_id: str):
             d["swipe_index"] = d.get("swipe_index") or 0
             messages.append(d)
 
+    conv_dict = dict(conv)
+    conv_dict["first_mes"] = conv_dict.get("char_first_mes") or conv_dict.get("world_description") or ""
+    conv_dict["scenario"] = conv_dict.get("char_scenario") or conv_dict.get("world_rules") or ""
+    conv_dict["entity_avatar_path"] = conv_dict.get("char_avatar_path") or conv_dict.get("world_banner_path") or ""
+    conv_dict["message_count"] = len(messages)
+
     drawer_state = drawer.get_drawer_state(conv_id)
     return {
-        "conversation": dict(conv),
+        "conversation": conv_dict,
         "messages": messages,
         "drawer": {
             "tier1_anchors": drawer_state.tier1_anchors,
             "tier3_episodes": drawer_state.tier3_episodes,
         },
     }
+
+
+@app.patch("/api/v1/conversations/{conv_id}/persona")
+def update_conversation_persona(conv_id: str, req: UpdateConversationPersonaRequest):
+    with get_db() as conn:
+        p = conn.execute(
+            "SELECT id, name, avatar_path FROM user_personas WHERE id = ?;",
+            (req.user_persona_id,),
+        ).fetchone()
+        if not p:
+            raise HTTPException(status_code=404, detail="Persona not found.")
+        conn.execute(
+            "UPDATE conversations SET user_persona_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;",
+            (req.user_persona_id, conv_id),
+        )
+    return {
+        "status": "updated",
+        "user_persona_id": p["id"],
+        "player_name": p["name"],
+        "player_avatar_path": p["avatar_path"] or "",
+    }
+
+
+@app.put("/api/v1/conversations/{conv_id}/memory")
+def update_conversation_memory(conv_id: str, req: UpdateConversationMemoryRequest):
+    text = req.text.strip()
+    with get_db() as conn:
+        conn.execute("DELETE FROM memory_anchors WHERE conversation_id = ?;", (conv_id,))
+        if text:
+            conn.execute(
+                "INSERT INTO memory_anchors (conversation_id, fact, is_pinned) VALUES (?, ?, 1);",
+                (conv_id, text),
+            )
+    return {"status": "saved", "length": len(text)}
 
 
 @app.patch("/api/v1/conversations/{conv_id}")
