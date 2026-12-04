@@ -38,7 +38,8 @@ class ContextAssembler:
         self,
         conversation_id: str,
         new_user_message: str | None = None,
-        working_window_turns: int = 20,
+        working_window_turns: int = 36,
+        search_hint: str | None = None,
     ) -> AssembledContext:
         """Assemble the complete 3-Tier memory context for a conversation."""
         conn = self._get_connection()
@@ -71,18 +72,22 @@ class ContextAssembler:
             tier1_anchors = [row["fact"] for row in cursor.fetchall()]
 
             # 3. Retrieve Tier 3: Episodic Memories (Neocortex)
-            search_query = (new_user_message or "").lower()
+            # Always include the latest 6 chapters chronologically + any earlier keyword-matched chapter!
+            search_query = (search_hint or new_user_message or "").lower()
             cursor.execute(
                 "SELECT chapter_index, summary, keywords FROM memory_episodes WHERE conversation_id = ? ORDER BY chapter_index ASC;",
                 (conversation_id,),
             )
-            for ep_row in cursor.fetchall():
+            all_eps = cursor.fetchall()
+            recent_cutoff = max(0, len(all_eps) - 6)
+            for idx, ep_row in enumerate(all_eps):
                 summary = ep_row["summary"]
                 keywords = (ep_row["keywords"] or "").lower()
-                # If keywords match or if recent chapter, include it
-                if any(k.strip() and k.strip() in search_query for k in keywords.split(",")):
-                    tier3_episodes.append(f"Chapter {ep_row['chapter_index']}: {summary}")
-                elif not keywords:
+                is_recent = idx >= recent_cutoff
+                kw_match = bool(
+                    search_query and any(k.strip() and k.strip() in search_query for k in keywords.split(","))
+                )
+                if is_recent or kw_match or not keywords:
                     tier3_episodes.append(f"Chapter {ep_row['chapter_index']}: {summary}")
 
             # 4. Assemble System Prompt based on Mode

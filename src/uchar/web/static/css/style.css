@@ -3099,5 +3099,5 @@ body.theme-light .ps-storage-row {
 }
 
 /* Show Regenerate on user messages ONLY when it is the trailing message (after deleting AI reply) */
-.chat-user-regen-btn { display: none; }
-.chat-msg:last-child .chat-user-regen-btn { display: inline-flex; }
+.chat-user-regen-btn { display: none !important; }
+.chat-msg:last-child .chat-user-regen-btn { display: inline-flex !important; }

@@ -52,6 +52,8 @@ fun UcpChatScreen(
 
     var messages by remember { mutableStateOf<List<UcpMessage>>(emptyList()) }
     var anchors by remember { mutableStateOf<List<UcpAnchor>>(emptyList()) }
+    var episodes by remember { mutableStateOf<List<UcpEpisode>>(emptyList()) }
+    var isConsolidating by remember { mutableStateOf(false) }
     var personas by remember { mutableStateOf<List<UcpPersona>>(emptyList()) }
 
     var activePersonaId by remember { mutableStateOf("") }
@@ -84,6 +86,7 @@ fun UcpChatScreen(
             if (detail != null) {
                 messages = detail.messages
                 anchors = detail.anchors
+                episodes = detail.episodes
                 if (detail.userPersonaId.isNotBlank()) activePersonaId = detail.userPersonaId
                 if (detail.playerName.isNotBlank()) currentPlayerName = detail.playerName
                 if (detail.playerAvatarPath.isNotBlank()) {
@@ -540,6 +543,8 @@ fun UcpChatScreen(
                 characterName = title,
                 characterAvatarUrl = currentAvatarUrl,
                 memoryText = combinedMemoryText,
+                episodes = episodes,
+                isConsolidating = isConsolidating,
                 personas = personas,
                 activePersonaId = activePersonaId,
                 activePersonaName = currentPlayerName,
@@ -548,6 +553,16 @@ fun UcpChatScreen(
                     scope.launch {
                         UcpApi.saveConversationMemory(hostUrl, conversationId, newText)
                         loadConversation()
+                    }
+                },
+                onConsolidateMemory = {
+                    if (!isConsolidating) {
+                        scope.launch {
+                            isConsolidating = true
+                            UcpApi.consolidateMemory(hostUrl, conversationId)
+                            isConsolidating = false
+                            loadConversation()
+                        }
                     }
                 },
                 onSelectPersona = { p ->

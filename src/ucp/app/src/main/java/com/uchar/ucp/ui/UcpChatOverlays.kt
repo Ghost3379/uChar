@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.uchar.ucp.data.UcpApi
+import com.uchar.ucp.data.UcpEpisode
 import com.uchar.ucp.data.UcpPersona
 
 @Composable
@@ -307,11 +308,14 @@ fun MemoryAndPersonaOverlay(
     characterName: String,
     characterAvatarUrl: String,
     memoryText: String,
+    episodes: List<UcpEpisode>,
+    isConsolidating: Boolean,
     personas: List<UcpPersona>,
     activePersonaId: String,
     activePersonaName: String,
     activePersonaAvatarUrl: String,
     onSaveMemory: (String) -> Unit,
+    onConsolidateMemory: () -> Unit,
     onSelectPersona: (UcpPersona) -> Unit,
     onCreatePersona: (name: String, bio: String) -> Unit,
     onUpdatePersona: (personaId: String, name: String, bio: String) -> Unit,
@@ -521,7 +525,7 @@ fun MemoryAndPersonaOverlay(
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     tags.forEach { tag ->
                         Surface(
@@ -540,6 +544,61 @@ fun MemoryAndPersonaOverlay(
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
+                        }
+                    }
+                }
+
+                // Tier 3 Auto-Consolidated Brain Chapters
+                HorizontalDivider(color = BorderSubtle, thickness = 1.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Long-Term Brain Chapters", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Auto-archived every 20 turns past active memory.", color = TextMuted, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onConsolidateMemory, enabled = !isConsolidating) {
+                        Text(
+                            if (isConsolidating) "Syncing..." else "Sync Brain",
+                            color = AccentBlue,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                if (episodes.isEmpty()) {
+                    Text(
+                        "No chapters archived yet (chats under 56 messages stay fully in active memory).",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 24.dp)
+                    )
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(bottom = 24.dp)
+                    ) {
+                        episodes.forEach { ep ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(SurfaceCard)
+                                    .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "Chapter ${ep.chapterIndex}",
+                                    color = AccentBlue,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(ep.summary, color = TextPrimary, fontSize = 13.sp, lineHeight = 19.sp)
+                            }
                         }
                     }
                 }

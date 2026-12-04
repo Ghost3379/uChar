@@ -88,6 +88,13 @@ data class UcpAnchor(
     val isPinned: Boolean
 )
 
+data class UcpEpisode(
+    val id: Int,
+    val chapterIndex: Int,
+    val summary: String,
+    val keywords: String
+)
+
 data class UcpStoreItem(
     val id: String,
     val source: String,
@@ -130,7 +137,8 @@ data class UcpConversationDetail(
     val entityAvatarPath: String,
     val messageCount: Int,
     val messages: List<UcpMessage>,
-    val anchors: List<UcpAnchor>
+    val anchors: List<UcpAnchor>,
+    val episodes: List<UcpEpisode> = emptyList()
 )
 
 object UcpApi {
@@ -395,6 +403,16 @@ object UcpApi {
                     val a = ancArr.getJSONObject(i)
                     UcpAnchor(a.optInt("id"), a.optString("fact"), a.optInt("is_pinned", 1) == 1)
                 }
+                val epArr = drawer?.optJSONArray("tier3_episodes") ?: JSONArray()
+                val episodes = (0 until epArr.length()).map { i ->
+                    val e = epArr.getJSONObject(i)
+                    UcpEpisode(
+                        id = e.optInt("id"),
+                        chapterIndex = e.optInt("chapter_index"),
+                        summary = e.optString("summary"),
+                        keywords = e.optString("keywords", "")
+                    )
+                }
                 UcpConversationDetail(
                     id = conv.optString("id"),
                     title = conv.optString("title"),
@@ -407,10 +425,24 @@ object UcpApi {
                     entityAvatarPath = if (conv.isNull("entity_avatar_path")) "" else conv.optString("entity_avatar_path", ""),
                     messageCount = conv.optInt("message_count", messages.size),
                     messages = messages,
-                    anchors = anchors
+                    anchors = anchors,
+                    episodes = episodes
                 )
             }
         } catch (_: Exception) { null }
+    }
+
+    suspend fun consolidateMemory(hostUrl: String, convId: String): Int = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("${hostUrl.trimEnd('/')}/api/v1/conversations/$convId/consolidate")
+                .post("{}".toRequestBody(jsonMedia))
+                .build()
+            streamClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext 0
+                JSONObject(res.body?.string().orEmpty()).optInt("chapters_created", 0)
+            }
+        } catch (_: Exception) { 0 }
     }
 
     suspend fun updateConversationPersona(hostUrl: String, convId: String, personaId: String): Boolean = withContext(Dispatchers.IO) {

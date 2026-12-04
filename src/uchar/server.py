@@ -40,6 +40,7 @@ from uchar.config import (
 from uchar.db.database import get_db, init_db
 from uchar.memory.assembler import ContextAssembler
 from uchar.memory.mind_drawer import MindDrawerManager
+from uchar.memory.summarizer import MemorySummarizer
 from uchar.inference.engine import InferenceEngine
 
 ensure_directories()
@@ -70,6 +71,7 @@ app.mount("/avatars", StaticFiles(directory=str(AVATARS_DIR)), name="avatars")
 
 assembler = ContextAssembler()
 drawer = MindDrawerManager()
+summarizer = MemorySummarizer()
 engine = InferenceEngine()
 
 BROWSER_UA = (
@@ -1350,7 +1352,7 @@ def chat_stream(req: ChatStreamRequest):
             user_msg_id = cur_u.lastrowid
             conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
-    ctx = assembler.assemble(req.conversation_id, new_user_message=None)
+    ctx = assembler.assemble(req.conversation_id, new_user_message=None, search_hint=req.message)
     if req.regenerate and regen_target_id is not None and ctx.messages and ctx.messages[-1]["role"] == "assistant":
         trimmed_messages = ctx.messages[:-1]
         prompt_text = assembler._render_llama3_prompt(ctx.system_prompt, trimmed_messages)
@@ -1432,11 +1434,26 @@ def chat_stream(req: ChatStreamRequest):
                     msg_id = cur.lastrowid
                 conn.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?;", (req.conversation_id,))
 
+            # Automatically consolidate older turns (>36 msgs) into Tier 3 episodic chapters in the background
+            summarizer.schedule_consolidation(req.conversation_id)
+
             yield f"data: {json.dumps({'done': True, 'speaker': char_name, 'message_id': msg_id, 'swipes': updated_swipes, 'swipe_index': new_idx})}\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@app.post("/api/v1/conversations/{conv_id}/consolidate")
+def consolidate_conversation_memory(conv_id: str):
+    """Trigger immediate Tier 3 episodic chapter consolidation for a conversation."""
+    created = summarizer.consolidate_conversation(conv_id, max_chapters_per_run=10)
+    drawer_state = drawer.get_drawer_state(conv_id)
+    return {
+        "status": "ok",
+        "chapters_created": created,
+        "total_chapters": len(drawer_state.tier3_episodes),
+    }
 
 
 # --- Memory Drawer ---
