@@ -361,6 +361,39 @@ def _detect_host_ip() -> str:
     return "127.0.0.1"
 
 
+def _start_udp_discovery_responder() -> None:
+    """Respond to UDP LAN broadcast 'UCHAR_DISCOVER' on port 7778 so uCp auto-reconnects if IP changes."""
+    import socket
+
+    def _listen():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", 7778))
+            while True:
+                data, addr = sock.recvfrom(1024)
+                if b"UCHAR_DISCOVER" in data:
+                    ip = _detect_host_ip()
+                    reply = json.dumps({
+                        "app": "uChar",
+                        "host": f"http://{ip}:7777",
+                        "hostname": socket.gethostname(),
+                    }).encode("utf-8")
+                    sock.sendto(reply, addr)
+        except Exception:
+            pass
+        finally:
+            try:
+                sock.close()
+            except Exception:
+                pass
+
+    threading.Thread(target=_listen, daemon=True, name="uchar-udp-discovery").start()
+
+
+_start_udp_discovery_responder()
+
+
 # --- UI Route ---
 @app.get("/", response_class=HTMLResponse)
 async def serve_dashboard():

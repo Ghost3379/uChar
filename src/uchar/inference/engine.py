@@ -83,6 +83,41 @@ class InferenceEngine:
         self.n_gpu_layers = n_gpu_layers
         self._embedded_model = None
 
+    def _ensure_llama_server_running(self) -> bool:
+        """Auto-start U:\\bin\\llama-server.exe on demand if it died or wasn't running."""
+        import subprocess
+        import time
+        from pathlib import Path
+
+        if self._is_server_available():
+            return True
+
+        llama_exe = Path("U:/bin/llama-server.exe")
+        if not llama_exe.exists() or not self.model_path.exists():
+            return False
+
+        try:
+            subprocess.Popen(
+                [
+                    str(llama_exe),
+                    "-m", str(self.model_path),
+                    "-c", str(self.n_ctx),
+                    "-ngl", "99",
+                    "--port", "8080",
+                    "--host", "127.0.0.1",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            return False
+
+        for _ in range(30):
+            time.sleep(0.5)
+            if self._is_server_available():
+                return True
+        return False
+
     def stream_generate(
         self,
         prompt_text: str,
@@ -96,8 +131,8 @@ class InferenceEngine:
         if stop is None:
             stop = ["<|eot_id|>", "<|end_of_text|>", "<|eom_id|>"]
 
-        # 1. Try streaming from HTTP Server Backend (llama-server / Kobold / OpenAI-compatible)
-        if self._is_server_available():
+        # 1. Try streaming from HTTP Server Backend (auto-starting llama-server if needed)
+        if self._ensure_llama_server_running():
             yield from self._stream_http_server(
                 prompt_text, temperature, top_p, min_p, max_tokens, stop
             )
@@ -108,11 +143,14 @@ class InferenceEngine:
             prompt_text, temperature, top_p, min_p, max_tokens, stop
         )
 
+    def _local_opener(self):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
     def _is_server_available(self) -> bool:
-        """Check if local inference server is responding."""
+        """Check if local inference server is responding (bypassing system/VPN proxies)."""
         try:
             req = urllib.request.Request(f"{self.backend_url}/models", method="GET")
-            with urllib.request.urlopen(req, timeout=1.0) as res:
+            with self._local_opener().open(req, timeout=2.0) as res:
                 return res.status == 200
         except Exception:
             return False
@@ -145,7 +183,7 @@ class InferenceEngine:
             method="POST",
         )
 
-        with urllib.request.urlopen(req) as response:
+        with self._local_opener().open(req, timeout=120.0) as response:
             for line in response:
                 decoded = line.decode("utf-8").strip()
                 if not decoded.startswith("data: "):

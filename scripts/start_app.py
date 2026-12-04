@@ -42,7 +42,8 @@ def set_keep_awake(enabled: bool) -> None:
 
 def is_llama_online(port: int = 8080) -> bool:
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=1.0) as res:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://127.0.0.1:{port}/v1/models", timeout=1.5) as res:
             return res.status == 200
     except Exception:
         return False

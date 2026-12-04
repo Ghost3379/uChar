@@ -112,9 +112,38 @@ class MainActivity : FragmentActivity() {
                         return@LaunchedEffect
                     }
 
-                    val targetUrl = prefs.hostUrl ?: ""
+                    var targetUrl = prefs.hostUrl ?: ""
                     statusText = "Connecting to ${prefs.hostName}..."
-                    val status = UcpApi.checkHostStatus(targetUrl)
+                    var status = UcpApi.checkHostStatus(targetUrl)
+
+                    // Auto-discover PC on LAN if IP changed or server just restarted (zero QR rescan!)
+                    if (!status.online) {
+                        statusText = "Scanning Wi-Fi for ${prefs.hostName}..."
+                        val discovered = UcpApi.discoverHostOnLan()
+                        if (discovered != null) {
+                            val (newUrl, newName) = discovered
+                            val newStatus = UcpApi.checkHostStatus(newUrl)
+                            if (newStatus.online) {
+                                prefs.hostUrl = newUrl
+                                if (newName.isNotBlank()) prefs.hostName = newName
+                                targetUrl = newUrl
+                                status = newStatus
+                            }
+                        }
+                    }
+
+                    // Fallback: try mDNS / NetBIOS hostname directly
+                    if (!status.online && prefs.hostName.isNotBlank() && !prefs.hostName.contains(" ")) {
+                        val hostFallback = "http://${prefs.hostName}:7777"
+                        if (hostFallback != targetUrl) {
+                            val fbStatus = UcpApi.checkHostStatus(hostFallback)
+                            if (fbStatus.online) {
+                                prefs.hostUrl = hostFallback
+                                status = fbStatus
+                            }
+                        }
+                    }
+
                     if (status.online) {
                         gpuName = status.gpu
                         vramUsedMb = status.vramUsedMb
@@ -126,7 +155,7 @@ class MainActivity : FragmentActivity() {
                             onFallback = { route = UcpRoute.HOME }
                         )
                     } else {
-                        errorText = status.error ?: "Unable to connect over Tailscale / LAN"
+                        errorText = status.error ?: "Unable to connect over Wi-Fi / Tailscale"
                     }
                 }
 

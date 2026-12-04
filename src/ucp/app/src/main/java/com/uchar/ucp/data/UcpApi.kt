@@ -11,6 +11,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -147,6 +150,31 @@ object UcpApi {
         if (path.startsWith("http://") || path.startsWith("https://")) return path
         val base = hostUrl.trimEnd('/')
         return if (path.startsWith("/")) "$base$path" else "$base/$path"
+    }
+
+    suspend fun discoverHostOnLan(timeoutMs: Int = 2200): Pair<String, String>? = withContext(Dispatchers.IO) {
+        var socket: DatagramSocket? = null
+        try {
+            socket = DatagramSocket()
+            socket.broadcast = true
+            socket.soTimeout = timeoutMs
+            val msg = "UCHAR_DISCOVER".toByteArray(Charsets.UTF_8)
+            val broadcastAddr = InetAddress.getByName("255.255.255.255")
+            socket.send(DatagramPacket(msg, msg.size, broadcastAddr, 7778))
+
+            val buf = ByteArray(1024)
+            val recv = DatagramPacket(buf, buf.size)
+            socket.receive(recv)
+            val raw = String(recv.data, 0, recv.length, Charsets.UTF_8)
+            val json = JSONObject(raw)
+            val host = json.optString("host", "").trimEnd('/')
+            val hostname = json.optString("hostname", "uChar Host")
+            if (host.startsWith("http")) Pair(host, hostname) else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { socket?.close() } catch (_: Exception) {}
+        }
     }
 
     suspend fun checkHostStatus(hostUrl: String): HostStatus = withContext(Dispatchers.IO) {
