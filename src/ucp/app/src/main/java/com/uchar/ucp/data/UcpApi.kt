@@ -14,6 +14,7 @@ import java.io.InputStreamReader
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
@@ -146,21 +147,42 @@ object UcpApi {
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     fun resolveMediaUrl(hostUrl: String, path: String?): String {
-        if (path.isNullOrBlank()) return ""
+        if (path.isNullOrBlank() || path == "null") return ""
         if (path.startsWith("http://") || path.startsWith("https://")) return path
         val base = hostUrl.trimEnd('/')
         return if (path.startsWith("/")) "$base$path" else "$base/$path"
     }
 
+    /**
+     * Broadcasts a UDP discovery ping on port 7778 across global + per-interface subnet broadcasts
+     * so uCp automatically finds the PC whenever the router assigns a new Wi-Fi/LAN IP.
+     */
     suspend fun discoverHostOnLan(timeoutMs: Int = 2200): Pair<String, String>? = withContext(Dispatchers.IO) {
         var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket()
-            socket.broadcast = true
-            socket.soTimeout = timeoutMs
+            socket = DatagramSocket().apply {
+                broadcast = true
+                soTimeout = timeoutMs
+            }
             val msg = "UCHAR_DISCOVER".toByteArray(Charsets.UTF_8)
-            val broadcastAddr = InetAddress.getByName("255.255.255.255")
-            socket.send(DatagramPacket(msg, msg.size, broadcastAddr, 7778))
+            val targets = linkedSetOf<InetAddress>()
+            try { targets.add(InetAddress.getByName("255.255.255.255")) } catch (_: Exception) {}
+            try {
+                val ifaces = NetworkInterface.getNetworkInterfaces()
+                while (ifaces != null && ifaces.hasMoreElements()) {
+                    val iface = ifaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback) continue
+                    for (ia in iface.interfaceAddresses) {
+                        ia.broadcast?.let { targets.add(it) }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            for (addr in targets) {
+                try {
+                    socket.send(DatagramPacket(msg, msg.size, addr, 7778))
+                } catch (_: Exception) {}
+            }
 
             val buf = ByteArray(1024)
             val recv = DatagramPacket(buf, buf.size)

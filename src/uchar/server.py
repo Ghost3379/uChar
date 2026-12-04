@@ -373,7 +373,17 @@ def _start_udp_discovery_responder() -> None:
             while True:
                 data, addr = sock.recvfrom(1024)
                 if b"UCHAR_DISCOVER" in data:
+                    # Pick the exact local interface IP that routes back to the phone!
                     ip = _detect_host_ip()
+                    try:
+                        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        probe.connect((addr[0], 9))
+                        routed_ip = probe.getsockname()[0]
+                        probe.close()
+                        if routed_ip and not routed_ip.startswith("127."):
+                            ip = routed_ip
+                    except Exception:
+                        pass
                     reply = json.dumps({
                         "app": "uChar",
                         "host": f"http://{ip}:7777",
