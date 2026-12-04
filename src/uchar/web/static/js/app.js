@@ -2561,14 +2561,23 @@ document.addEventListener("DOMContentLoaded", () => {
     editBtn.addEventListener("click", () => startInlineMessageEdit(el, body));
     actions.appendChild(editBtn);
 
-    // Regenerate button (on AI messages)
-    if (sender !== "user") {
-      const regenBtn = document.createElement("button");
-      regenBtn.className = "chat-msg-action-btn";
-      regenBtn.textContent = "Regenerate";
-      regenBtn.addEventListener("click", () => regenerateLastResponse(el, body));
-      actions.appendChild(regenBtn);
+    // Regenerate button (on AI messages, or on a trailing user message when the AI reply was deleted)
+    const regenBtn = document.createElement("button");
+    regenBtn.className = "chat-msg-action-btn";
+    regenBtn.textContent = "Regenerate";
+    regenBtn.addEventListener("click", () => {
+      if (sender === "user") {
+        if (el === chatMessagesList.lastElementChild && !chatState.isStreaming && chatState.conversationId) {
+          streamAssistantReply("", true, null, null, null);
+        }
+      } else {
+        regenerateLastResponse(el, body);
+      }
+    });
+    if (sender === "user") {
+      regenBtn.classList.add("chat-user-regen-btn");
     }
+    actions.appendChild(regenBtn);
 
     // Delete button (on BOTH user and AI messages)
     const delBtn = document.createElement("button");

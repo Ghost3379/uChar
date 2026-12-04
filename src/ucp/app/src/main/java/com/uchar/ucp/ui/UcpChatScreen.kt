@@ -138,6 +138,9 @@ fun UcpChatScreen(
         } else if (messages.isNotEmpty() && messages.last().sender != "user") {
             val last = messages.last()
             messages = messages.dropLast(1) + last.copy(content = "")
+        } else {
+            val tempBot = UcpMessage(-2, "character", title, "", listOf(""), 0)
+            messages = messages + tempBot
         }
 
         scope.launch {
@@ -285,19 +288,28 @@ fun UcpChatScreen(
                                     lineHeight = 22.sp
                                 )
                             }
-                            if (isSelected && !isStreaming) {
+                            val isLatestUser = idx == messages.lastIndex
+                            if ((isSelected || isLatestUser) && !isStreaming && msg.id > 0) {
                                 Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SmallActionCircle(Icons.Outlined.Edit, "Edit") {
-                                        editingMsg = msg
-                                        editDraft = msg.content
-                                        selectedMsgId = null
+                                    if (isLatestUser) {
+                                        SmallActionCircle(Icons.Filled.Refresh, "Regenerate") {
+                                            selectedMsgId = null
+                                            triggerStream("", regenerate = true)
+                                        }
                                     }
-                                    SmallActionCircle(Icons.Outlined.Delete, "Delete") {
-                                        selectedMsgId = null
-                                        scope.launch {
-                                            UcpApi.deleteMessage(hostUrl, msg.id)
-                                            loadConversation()
+                                    if (isSelected) {
+                                        SmallActionCircle(Icons.Outlined.Edit, "Edit") {
+                                            editingMsg = msg
+                                            editDraft = msg.content
+                                            selectedMsgId = null
+                                        }
+                                        SmallActionCircle(Icons.Outlined.Delete, "Delete") {
+                                            selectedMsgId = null
+                                            scope.launch {
+                                                UcpApi.deleteMessage(hostUrl, msg.id)
+                                                loadConversation()
+                                            }
                                         }
                                     }
                                 }

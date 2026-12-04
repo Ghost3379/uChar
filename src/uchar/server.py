@@ -1332,16 +1332,16 @@ def chat_stream(req: ChatStreamRequest):
         existing_swipes: list[str] = []
 
         if req.regenerate:
-            last_bot = cursor.execute(
-                "SELECT id, content, swipes FROM messages WHERE conversation_id = ? AND sender != 'user' ORDER BY id DESC LIMIT 1;",
+            last_msg = cursor.execute(
+                "SELECT id, sender, content, swipes FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 1;",
                 (req.conversation_id,),
             ).fetchone()
-            if last_bot:
-                regen_target_id = last_bot["id"]
+            if last_msg and last_msg["sender"] != "user":
+                regen_target_id = last_msg["id"]
                 try:
-                    existing_swipes = json.loads(last_bot["swipes"]) if last_bot["swipes"] else [last_bot["content"]]
+                    existing_swipes = json.loads(last_msg["swipes"]) if last_msg["swipes"] else [last_msg["content"]]
                 except Exception:
-                    existing_swipes = [last_bot["content"]]
+                    existing_swipes = [last_msg["content"]]
         else:
             cur_u = conn.execute(
                 "INSERT INTO messages (conversation_id, sender, speaker_name, content) VALUES (?, 'user', ?, ?);",
