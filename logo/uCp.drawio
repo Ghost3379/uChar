@@ -1,0 +1,16 @@
+<mxfile host="Electron">
+  <diagram name="Page-1" id="cSrPfg5VtBTbSkDA-nwM">
+    <mxGraphModel dx="2899" dy="2319" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="a9W0Tzd4w8W1QnDSlIR--1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;roundedPerimeter=1;fillColor=light-dark(#4D4D4D,#8F0000);arcSize=21;strokeWidth=30;gradientColor=light-dark(#8C8C8C,#969696);gradientDirection=north;" value="" vertex="1">
+          <mxGeometry height="1020" width="1020" x="-530" y="-550" as="geometry" />
+        </mxCell>
+        <mxCell id="a9W0Tzd4w8W1QnDSlIR--5" parent="1" style="aspect=fixed;html=1;align=center;shadow=0;dashed=0;fillColor=light-dark(#ff0000, #ededed);strokeColor=default;shape=mxgraph.alibaba_cloud.dcdn_dynamic_route_for_cdn;fontColor=light-dark(#ff0000, #ededed);strokeWidth=8;" value="" vertex="1">
+          <mxGeometry height="637.5" width="539.97" x="-289.98" y="-358.75" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
